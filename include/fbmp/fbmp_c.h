@@ -1,0 +1,206 @@
+/* fbmp C API: a thin layer over the C++ API for C, C#, Python and others.
+ *
+ *   fbmp_context* ctx = fbmp_context_create(0);
+ *   fbmp_filter* f = fbmp_filter_attribute("level", 1, "warn", 4, 1);
+ *   fbmp_session* s = NULL;
+ *   const char* cfg[] = {"pattern", "%{ts} %{level} %{msg}"};
+ *   fbmp_session_create(ctx, "pattern", cfg, 1, f, NULL, &s);
+ *   fbmp_results* r = fbmp_session_parse_file(s, "app.log", 7);
+ *   for (size_t i = 0; i < fbmp_results_count(r); ++i) {
+ *     fbmp_record rec;
+ *     fbmp_results_get(r, i, &rec);   // rec.timestamp_ns, rec.raw ...
+ *     for (size_t a = 0; a < rec.attribute_count; ++a) {
+ *       fbmp_str key, value;
+ *       fbmp_results_attribute(r, i, a, &key, &value);
+ *     }
+ *   }
+ *   fbmp_results_destroy(r); fbmp_session_destroy(s);
+ *   fbmp_filter_destroy(f); fbmp_context_destroy(ctx);
+ *
+ * Strings in records are not NUL-terminated: use data and size. They stay
+ * valid until the results are destroyed. */
+
+#ifndef FBMP_INCLUDE_FBMP_FBMP_C_H_
+#define FBMP_INCLUDE_FBMP_FBMP_C_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "fbmp/export.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct fbmp_context fbmp_context;
+typedef struct fbmp_filter fbmp_filter;
+typedef struct fbmp_session fbmp_session;
+typedef struct fbmp_results fbmp_results;
+typedef struct fbmp_stream fbmp_stream;
+
+/* Same values as fbmp::StatusCode. */
+typedef enum fbmp_status {
+  FBMP_OK = 0,
+  FBMP_INVALID_ARGUMENT,
+  FBMP_NOT_FOUND,
+  FBMP_OUT_OF_MEMORY,
+  FBMP_IO,
+  FBMP_TRUNCATED,
+  FBMP_CORRUPT,
+  FBMP_CHECKSUM_MISMATCH,
+  FBMP_UNSUPPORTED,
+  FBMP_LIMIT_EXCEEDED,
+  FBMP_CANCELLED,
+  FBMP_ABORTED,
+  FBMP_DECODER_FAILED
+} fbmp_status;
+
+/* Same values as fbmp::Action. */
+typedef enum fbmp_action {
+  FBMP_CONTINUE = 0,
+  FBMP_SKIP_REST_OF_INPUT,
+  FBMP_STOP_GROUP,
+  FBMP_STOP_ALL
+} fbmp_action;
+
+typedef struct fbmp_str {
+  const char* data;
+  size_t size;
+} fbmp_str;
+
+typedef struct fbmp_record {
+  int64_t timestamp_ns;
+  uint16_t time_flags; /* fbmp::TimeFlags; bit 0: has a time. */
+  uint8_t flags;       /* fbmp::RecordFlags. */
+  fbmp_str raw;
+  uint64_t byte_offset;
+  uint64_t line_number;
+  uint32_t input_index;
+  uint32_t attribute_count;
+} fbmp_record;
+
+/* Same as fbmp::Encoding. */
+typedef enum fbmp_encoding {
+  FBMP_ENCODING_AUTO = 0,
+  FBMP_ENCODING_UTF8,
+  FBMP_ENCODING_UTF16LE,
+  FBMP_ENCODING_UTF16BE
+} fbmp_encoding;
+
+typedef struct fbmp_options {
+  int copy_strings;     /* Default 0. */
+  int line_numbers;     /* Default 1. */
+  int multiline;        /* Default 1. */
+  int keep_malformed;   /* Default 0. */
+  int assume_sorted;    /* Default 0. */
+  int default_year;     /* 0: current year. */
+  uint64_t max_records; /* 0: no limit. */
+  int encoding;         /* fbmp_encoding. Default FBMP_ENCODING_AUTO. */
+} fbmp_options;
+
+FBMP_API void fbmp_options_init(fbmp_options* options);
+FBMP_API const char* fbmp_version(void);
+FBMP_API const char* fbmp_status_name(fbmp_status status);
+
+/* threads: 0 means the number of performance cores. */
+FBMP_API fbmp_context* fbmp_context_create(int threads);
+
+typedef struct fbmp_context_options {
+  int threads;            /* 0: the number of performance cores. */
+  uint64_t memory_budget; /* 0: 25% of RAM, at most 16 GB. */
+  int max_cpu_percent;    /* 1-100; 0 means 100. */
+} fbmp_context_options;
+
+FBMP_API void fbmp_context_options_init(fbmp_context_options* options);
+/* options may be NULL (all defaults). */
+FBMP_API fbmp_context* fbmp_context_create_with(
+    const fbmp_context_options* options);
+/* The resolved values, after defaults and clamping. */
+FBMP_API int fbmp_context_threads(const fbmp_context* ctx);
+FBMP_API uint64_t fbmp_context_memory_budget(const fbmp_context* ctx);
+FBMP_API int fbmp_context_max_cpu_percent(const fbmp_context* ctx);
+FBMP_API void fbmp_context_destroy(fbmp_context* ctx);
+
+/* Filters. Combinators copy their arguments; destroy every filter. */
+FBMP_API fbmp_filter* fbmp_filter_all(void);
+FBMP_API fbmp_filter* fbmp_filter_time_range(int64_t from_ns, int64_t to_ns);
+FBMP_API fbmp_filter* fbmp_filter_none(void);
+/* text_op: 0 contains, 1 equals, 2 prefix, 3 exists. On the raw record. */
+FBMP_API fbmp_filter* fbmp_filter_text(int text_op, const char* value,
+                                       size_t value_size,
+                                       int case_insensitive);
+/* The same on the value of the attribute `key` ("" if it is missing). */
+FBMP_API fbmp_filter* fbmp_filter_attribute(const char* key, int text_op,
+                                            const char* value,
+                                            size_t value_size,
+                                            int case_insensitive);
+/* key: an attribute, or NULL for the raw record. */
+FBMP_API fbmp_filter* fbmp_filter_regex(const char* key, const char* pattern,
+                                        int case_insensitive);
+FBMP_API fbmp_filter* fbmp_filter_and(const fbmp_filter* a,
+                                      const fbmp_filter* b);
+FBMP_API fbmp_filter* fbmp_filter_or(const fbmp_filter* a,
+                                     const fbmp_filter* b);
+FBMP_API fbmp_filter* fbmp_filter_not(const fbmp_filter* a);
+FBMP_API void fbmp_filter_destroy(fbmp_filter* f);
+
+/* config: key/value pairs, config[2*i] the key and config[2*i+1] the value.
+ * filter and options may be NULL. */
+FBMP_API fbmp_status fbmp_session_create(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t config_pairs, const fbmp_filter* filter, const fbmp_options* options,
+    fbmp_session** out);
+FBMP_API void fbmp_session_destroy(fbmp_session* s);
+
+/* Parsing. Each call returns results to destroy, also on errors. */
+FBMP_API fbmp_results* fbmp_session_parse_file(const fbmp_session* s,
+                                               const char* path,
+                                               uint64_t source_id);
+FBMP_API fbmp_results* fbmp_session_parse_files(const fbmp_session* s,
+                                                const char* const* paths,
+                                                size_t count);
+/* The bytes must stay valid while the results live, unless copy_strings. */
+FBMP_API fbmp_results* fbmp_session_parse_memory(const fbmp_session* s,
+                                                 const char* name,
+                                                 const void* data, size_t size,
+                                                 uint64_t source_id);
+/* ranges: offsets[i], lengths[i] in the archive file. */
+FBMP_API fbmp_results* fbmp_session_parse_ranges(
+    const fbmp_session* s, const char* archive_path, const uint64_t* offsets,
+    const uint64_t* lengths, size_t count, uint64_t source_id);
+/* codec: 0 stored, 1 deflate. crc32: 0 to skip the check. */
+FBMP_API fbmp_results* fbmp_session_parse_compressed(
+    const fbmp_session* s, const char* archive_path, uint64_t offset,
+    uint64_t length, int codec, uint64_t uncompressed_size, uint32_t crc32,
+    uint64_t source_id);
+
+/* Streams. */
+FBMP_API fbmp_stream* fbmp_stream_open(const fbmp_session* s, const char* name,
+                                       uint64_t source_id);
+FBMP_API fbmp_action fbmp_stream_feed(fbmp_stream* st, const void* data,
+                                      size_t size, uint64_t offset, int last);
+/* Ends the stream and destroys it; returns its results. */
+FBMP_API fbmp_results* fbmp_stream_finish(fbmp_stream* st);
+/* Drops the stream and everything it parsed. */
+FBMP_API void fbmp_stream_abort(fbmp_stream* st);
+
+/* Results. */
+FBMP_API fbmp_status fbmp_results_status(const fbmp_results* r);
+FBMP_API size_t fbmp_results_count(const fbmp_results* r);
+FBMP_API fbmp_status fbmp_results_get(const fbmp_results* r, size_t index,
+                                      fbmp_record* out);
+FBMP_API fbmp_status fbmp_results_attribute(const fbmp_results* r, size_t index,
+                                            size_t attribute, fbmp_str* key,
+                                            fbmp_str* value);
+FBMP_API size_t fbmp_results_input_count(const fbmp_results* r);
+FBMP_API fbmp_status fbmp_results_input_status(const fbmp_results* r,
+                                               size_t input);
+FBMP_API uint64_t fbmp_results_input_matched(const fbmp_results* r,
+                                             size_t input);
+FBMP_API void fbmp_results_destroy(fbmp_results* r);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* FBMP_INCLUDE_FBMP_FBMP_C_H_ */

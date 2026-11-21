@@ -1,0 +1,175 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(fbmp
+  VERSION 0.1.0
+  DESCRIPTION "Fast bare metal parser for log files"
+  LANGUAGES C CXX)
+
+option(FBMP_BUILD_TESTS "Build the GoogleTest unit tests" ${PROJECT_IS_TOP_LEVEL})
+option(FBMP_BUILD_BENCH "Build the benchmark harness" ${PROJECT_IS_TOP_LEVEL})
+option(FBMP_BUILD_SHARED "Also build the shared library" ON)
+option(FBMP_LTO "Enable link-time optimisation in release builds" ON)
+option(FBMP_BUILD_FUZZERS "Build the libFuzzer targets (clang only)" OFF)
+option(FBMP_BUILD_FBME_BRIDGE
+  "Build the fbme bridge examples and test when fbme is found" ON)
+set(FBMP_FBME_DIR "${PROJECT_SOURCE_DIR}/../fbme" CACHE PATH
+  "fbme source tree for the bridge examples (optional)")
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+include(cmake/FbmpFlags.cmake)
+include(cmake/Pgo.cmake)
+include(cmake/Libdeflate.cmake)
+include(cmake/Simdjson.cmake)
+include(cmake/Pcre2.cmake)
+
+# ---------------------------------------------------------------------------
+# Library sources.
+# ---------------------------------------------------------------------------
+set(FBMP_SOURCES
+  src/capi/fbmp_c.cc
+  src/core/encoding.cc
+  src/core/names.cc
+  src/core/text_util.cc
+  src/engine/filter.cc
+  src/engine/filter_compile.cc
+  src/engine/regex.cc
+  src/engine/session.cc
+  src/engine/sink.cc
+  src/engine/stream.cc
+  src/input/glob.cc
+  src/input/loader.cc
+  src/parsers/csv.cc
+  src/parsers/jsonl.cc
+  src/parsers/keymap.cc
+  src/parsers/logfmt.cc
+  src/parsers/pattern.cc
+  src/parsers/registry.cc
+  src/parsers/syslog.cc
+  src/platform/cpu.cc
+  src/platform/cpu_governor.cc
+  src/platform/thread_pool.cc
+  src/simd/simd_avx2.cc
+  src/simd/simd_dispatch.cc
+  src/simd/simd_neon.cc
+)
+if(WIN32)
+  list(APPEND FBMP_SOURCES
+    src/platform/file_win.cc
+    src/platform/virtual_memory_win.cc)
+else()
+  list(APPEND FBMP_SOURCES
+    src/platform/file_posix.cc
+    src/platform/virtual_memory_posix.cc)
+endif()
+
+# Compiled once, reused by the static and the shared library.
+add_library(fbmp_objects OBJECT ${FBMP_SOURCES})
+target_include_directories(fbmp_objects PRIVATE
+  ${PROJECT_SOURCE_DIR}/include
+  ${PROJECT_SOURCE_DIR}
+  ${FBMP_LIBDEFLATE_DIR}
+  ${FBMP_SIMDJSON_DIR})
+target_compile_definitions(fbmp_objects PRIVATE
+  FBMP_BUILDING_LIBRARY SIMDJSON_EXCEPTIONS=0)
+fbmp_set_library_flags(fbmp_objects)
+fbmp_use_pcre2(fbmp_objects PRIVATE)
+
+find_package(Threads REQUIRED)
+
+# Tests and benchmarks also include internal headers from src/.
+function(fbmp_add_library name kind)
+  add_library(${name} ${kind}
+    $<TARGET_OBJECTS:fbmp_objects>
+    $<TARGET_OBJECTS:fbmp_libdeflate>
+    $<TARGET_OBJECTS:fbmp_simdjson>)
+  target_include_directories(${name} PUBLIC
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+    $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${name} PUBLIC Threads::Threads)
+  if(FBMP_PCRE2_FOUND)
+    target_link_libraries(${name} PUBLIC ${FBMP_PCRE2_LIBRARY})
+  endif()
+  fbmp_set_link_flags(${name})
+endfunction()
+
+fbmp_add_library(fbmp STATIC)
+add_library(fbmp::fbmp ALIAS fbmp)
+if(WIN32)
+  set_target_properties(fbmp PROPERTIES OUTPUT_NAME fbmp_static)
+endif()
+
+if(FBMP_BUILD_SHARED)
+  fbmp_add_library(fbmp_shared SHARED)
+  fbmp_hide_libdeflate_symbols(fbmp_shared)
+  target_compile_definitions(fbmp_shared INTERFACE FBMP_SHARED)
+  set_target_properties(fbmp_shared PROPERTIES
+    OUTPUT_NAME fbmp
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR})
+  add_library(fbmp::fbmp_shared ALIAS fbmp_shared)
+endif()
+
+# ---------------------------------------------------------------------------
+# Install layout: include/fbmp/*.h, lib/, bin/.
+# ---------------------------------------------------------------------------
+include(GNUInstallDirs)
+install(DIRECTORY include/fbmp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(TARGETS fbmp ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+if(FBMP_BUILD_SHARED)
+  install(TARGETS fbmp_shared
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
+install(FILES LICENSE DESTINATION .)
+install(FILES third_party/libdeflate/COPYING
+  DESTINATION . RENAME LICENSE.libdeflate)
+install(FILES third_party/simdjson/LICENSE
+  DESTINATION . RENAME LICENSE.simdjson)
+
+# ---------------------------------------------------------------------------
+# Tests and benchmarks.
+# ---------------------------------------------------------------------------
+if(FBMP_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+if(FBMP_BUILD_BENCH)
+  add_subdirectory(bench)
+endif()
+fbmp_add_pgo_train()
+if(FBMP_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
+endif()
+
+# ---------------------------------------------------------------------------
+# fbme bridge (optional): examples that feed fbme's outputs into fbmp.
+# ---------------------------------------------------------------------------
+set(FBMP_HAVE_FBME OFF)
+if(FBMP_BUILD_FBME_BRIDGE AND EXISTS "${FBMP_FBME_DIR}/CMakeLists.txt"
+   AND NOT FBMP_BUILD_FUZZERS AND FBMP_PGO STREQUAL "")
+  set(FBME_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(FBME_BUILD_BENCH OFF CACHE BOOL "" FORCE)
+  set(FBME_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  add_subdirectory(${FBMP_FBME_DIR} ${PROJECT_BINARY_DIR}/fbme EXCLUDE_FROM_ALL)
+  set(FBMP_HAVE_FBME ON)
+  message(STATUS "fbmp: building the fbme bridge with ${FBMP_FBME_DIR}")
+  add_subdirectory(examples)
+endif()
+
+# Formatting and lint (Google style). fbme defines the same targets when
+# it is part of the build; then its targets are used.
+if(NOT TARGET format AND NOT TARGET lint AND NOT TARGET format-check)
+  include(cmake/StyleTargets.cmake)
+endif()

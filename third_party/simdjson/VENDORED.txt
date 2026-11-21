@@ -1,0 +1,1 @@
+simdjson v5.2.0, https://github.com/simdjson/simdjson. Unmodified copy of singleheader/simdjson.h, singleheader/simdjson.cpp and LICENSE (Apache-2.0).

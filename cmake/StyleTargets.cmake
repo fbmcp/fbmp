@@ -1,0 +1,53 @@
+# `format`, `format-check` and `lint` targets. Vendored code is excluded.
+
+find_program(FBMP_CLANG_FORMAT NAMES clang-format
+  HINTS /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin)
+find_program(FBMP_CLANG_TIDY NAMES clang-tidy
+  HINTS /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin)
+
+file(GLOB_RECURSE FBMP_STYLE_FILES CONFIGURE_DEPENDS
+  ${PROJECT_SOURCE_DIR}/include/*.h
+  ${PROJECT_SOURCE_DIR}/src/*.h
+  ${PROJECT_SOURCE_DIR}/src/*.cc
+  ${PROJECT_SOURCE_DIR}/tests/*.h
+  ${PROJECT_SOURCE_DIR}/tests/*.cc
+  ${PROJECT_SOURCE_DIR}/bench/*.h
+  ${PROJECT_SOURCE_DIR}/bench/*.cc
+  ${PROJECT_SOURCE_DIR}/fuzz/*.cc)
+
+if(FBMP_CLANG_FORMAT)
+  add_custom_target(format
+    COMMAND ${FBMP_CLANG_FORMAT} -i --style=file ${FBMP_STYLE_FILES}
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    COMMENT "clang-format (Google style)")
+  add_custom_target(format-check
+    COMMAND ${FBMP_CLANG_FORMAT} --dry-run --Werror --style=file
+            ${FBMP_STYLE_FILES}
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    COMMENT "Checking Google style formatting")
+endif()
+
+if(FBMP_CLANG_TIDY)
+  set(FBMP_TIDY_FILES ${FBMP_STYLE_FILES})
+  list(FILTER FBMP_TIDY_FILES INCLUDE REGEX "\\.cc$")
+  if(WIN32)
+    list(FILTER FBMP_TIDY_FILES EXCLUDE REGEX "_posix\\.cc$")
+  else()
+    list(FILTER FBMP_TIDY_FILES EXCLUDE REGEX "_win\\.cc$")
+  endif()
+  # A non-Apple clang-tidy needs the SDK path to find system headers.
+  set(FBMP_TIDY_EXTRA_ARGS "")
+  if(APPLE)
+    execute_process(COMMAND xcrun --show-sdk-path
+      OUTPUT_VARIABLE FBMP_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET)
+    if(FBMP_SDK_PATH)
+      set(FBMP_TIDY_EXTRA_ARGS --extra-arg=-isysroot${FBMP_SDK_PATH})
+    endif()
+  endif()
+  add_custom_target(lint
+    COMMAND ${FBMP_CLANG_TIDY} -p ${PROJECT_BINARY_DIR} --quiet
+            ${FBMP_TIDY_EXTRA_ARGS} ${FBMP_TIDY_FILES}
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    COMMENT "clang-tidy (google-* checks)")
+endif()

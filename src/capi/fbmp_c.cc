@@ -1,0 +1,353 @@
+// The C API over the C++ API.
+
+#include "fbmp/fbmp_c.h"
+
+#include <new>
+#include <string>
+#include <vector>
+
+#include "fbmp/fbmp.h"
+
+struct fbmp_context {
+  fbmp::Context ctx;
+  explicit fbmp_context(const fbmp::ContextOptions& options) : ctx(options) {}
+};
+
+struct fbmp_filter {
+  fbmp::Filter f;
+};
+
+struct fbmp_session {
+  fbmp::Session s;
+};
+
+struct fbmp_results {
+  fbmp::Results r;
+};
+
+struct fbmp_stream {
+  fbmp::Stream s;
+};
+
+namespace {
+
+fbmp_status ToC(const fbmp::Status& s) {
+  return static_cast<fbmp_status>(s.code());
+}
+
+fbmp_str Str(std::string_view v) { return fbmp_str{v.data(), v.size()}; }
+
+fbmp::FieldRef Where(const char* key) {
+  return key == nullptr ? fbmp::FieldRef::Raw() : fbmp::FieldRef::Attr(key);
+}
+
+fbmp::Case CaseOf(int ci) {
+  return ci != 0 ? fbmp::Case::kInsensitive : fbmp::Case::kSensitive;
+}
+
+fbmp_filter* Wrap(fbmp::Filter f) {
+  return new (std::nothrow) fbmp_filter{std::move(f)};
+}
+
+fbmp_results* WrapResults(fbmp::Results r) {
+  return new (std::nothrow) fbmp_results{std::move(r)};
+}
+
+}  // namespace
+
+extern "C" {
+
+void fbmp_options_init(fbmp_options* o) {
+  *o = fbmp_options{};
+  o->line_numbers = 1;
+  o->multiline = 1;
+}
+
+const char* fbmp_version(void) { return "0.1.0"; }
+
+const char* fbmp_status_name(fbmp_status status) {
+  static const char* const kNames[] = {
+      "Ok",           "InvalidArgument", "NotFound",  "OutOfMemory",
+      "Io",           "Truncated",       "Corrupt",   "ChecksumMismatch",
+      "Unsupported",  "LimitExceeded",   "Cancelled", "Aborted",
+      "DecoderFailed"};
+  const unsigned i = static_cast<unsigned>(status);
+  return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "Unknown";
+}
+
+fbmp_context* fbmp_context_create(int threads) {
+  fbmp::ContextOptions o;
+  o.threads = threads;
+  return new (std::nothrow) fbmp_context(o);
+}
+
+void fbmp_context_options_init(fbmp_context_options* o) {
+  *o = fbmp_context_options{};
+  o->max_cpu_percent = 100;
+}
+
+fbmp_context* fbmp_context_create_with(const fbmp_context_options* options) {
+  fbmp_context_options c;
+  fbmp_context_options_init(&c);
+  if (options != nullptr) c = *options;
+  fbmp::ContextOptions o;
+  o.threads = c.threads;
+  o.memory_budget = c.memory_budget;
+  o.max_cpu_percent = c.max_cpu_percent;
+  return new (std::nothrow) fbmp_context(o);
+}
+
+int fbmp_context_threads(const fbmp_context* ctx) { return ctx->ctx.threads(); }
+
+uint64_t fbmp_context_memory_budget(const fbmp_context* ctx) {
+  return ctx->ctx.memory_budget();
+}
+
+int fbmp_context_max_cpu_percent(const fbmp_context* ctx) {
+  return ctx->ctx.max_cpu_percent();
+}
+
+void fbmp_context_destroy(fbmp_context* ctx) { delete ctx; }
+
+fbmp_filter* fbmp_filter_all(void) { return Wrap(fbmp::Filter::All()); }
+
+fbmp_filter* fbmp_filter_time_range(int64_t from_ns, int64_t to_ns) {
+  return Wrap(fbmp::Filter::TimeRange(from_ns, to_ns));
+}
+
+fbmp_filter* fbmp_filter_none(void) { return Wrap(fbmp::Filter::None()); }
+
+fbmp_filter* fbmp_filter_text(int text_op, const char* value,
+                              size_t value_size, int case_insensitive) {
+  if (text_op < 0 || text_op > 3) return nullptr;
+  return Wrap(fbmp::Filter::Text(
+      fbmp::FieldRef::Raw(), static_cast<fbmp::TextOp>(text_op),
+      std::string_view(value, value_size), CaseOf(case_insensitive)));
+}
+
+fbmp_filter* fbmp_filter_attribute(const char* key, int text_op,
+                                   const char* value, size_t value_size,
+                                   int case_insensitive) {
+  if (key == nullptr || text_op < 0 || text_op > 3) return nullptr;
+  return Wrap(fbmp::Filter::Text(
+      fbmp::FieldRef::Attr(key), static_cast<fbmp::TextOp>(text_op),
+      std::string_view(value, value_size), CaseOf(case_insensitive)));
+}
+
+fbmp_filter* fbmp_filter_regex(const char* key, const char* pattern,
+                               int case_insensitive) {
+  if (pattern == nullptr) return nullptr;
+  return Wrap(
+      fbmp::Filter::Regex(pattern, Where(key), CaseOf(case_insensitive)));
+}
+
+fbmp_filter* fbmp_filter_and(const fbmp_filter* a, const fbmp_filter* b) {
+  if (a == nullptr || b == nullptr) return nullptr;
+  return Wrap(a->f && b->f);
+}
+
+fbmp_filter* fbmp_filter_or(const fbmp_filter* a, const fbmp_filter* b) {
+  if (a == nullptr || b == nullptr) return nullptr;
+  return Wrap(a->f || b->f);
+}
+
+fbmp_filter* fbmp_filter_not(const fbmp_filter* a) {
+  if (a == nullptr) return nullptr;
+  return Wrap(!a->f);
+}
+
+void fbmp_filter_destroy(fbmp_filter* f) { delete f; }
+
+fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
+                                const char* const* config, size_t pairs,
+                                const fbmp_filter* filter,
+                                const fbmp_options* options,
+                                fbmp_session** out) {
+  if (ctx == nullptr || parser_name == nullptr || out == nullptr ||
+      (pairs != 0 && config == nullptr)) {
+    return FBMP_INVALID_ARGUMENT;
+  }
+  fbmp::SessionSpec spec;
+  spec.parser_name = parser_name;
+  for (size_t i = 0; i < pairs; ++i) {
+    if (config[2 * i] == nullptr || config[2 * i + 1] == nullptr) {
+      return FBMP_INVALID_ARGUMENT;
+    }
+    spec.parser_config.emplace_back(config[2 * i], config[2 * i + 1]);
+  }
+  if (filter != nullptr) spec.filter = filter->f;
+  if (options != nullptr) {
+    spec.copy_strings = options->copy_strings != 0;
+    spec.line_numbers = options->line_numbers != 0;
+    spec.multiline = options->multiline != 0;
+    spec.keep_malformed = options->keep_malformed != 0;
+    spec.assume_sorted = options->assume_sorted != 0;
+    spec.default_year = options->default_year;
+    spec.limits.max_records = options->max_records;
+    if (options->encoding < FBMP_ENCODING_AUTO ||
+        options->encoding > FBMP_ENCODING_UTF16BE) {
+      return FBMP_INVALID_ARGUMENT;
+    }
+    spec.encoding = static_cast<fbmp::Encoding>(options->encoding);
+  }
+  fbmp::Result<fbmp::Session> s =
+      fbmp::Session::Create(ctx->ctx, std::move(spec));
+  if (!s.ok()) return ToC(s.status());
+  *out = new (std::nothrow) fbmp_session{std::move(*s)};
+  return *out != nullptr ? FBMP_OK : FBMP_OUT_OF_MEMORY;
+}
+
+void fbmp_session_destroy(fbmp_session* s) { delete s; }
+
+fbmp_results* fbmp_session_parse_file(const fbmp_session* s, const char* path,
+                                      uint64_t source_id) {
+  if (s == nullptr || path == nullptr) return nullptr;
+  fbmp::Input in = fbmp::Input::File(path);
+  in.Id(source_id);
+  return WrapResults(s->s.Parse(std::move(in)));
+}
+
+fbmp_results* fbmp_session_parse_files(const fbmp_session* s,
+                                       const char* const* paths, size_t count) {
+  if (s == nullptr || (count != 0 && paths == nullptr)) return nullptr;
+  std::vector<fbmp::Input> inputs;
+  inputs.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    fbmp::Input in = fbmp::Input::File(paths[i]);
+    in.Id(i);
+    inputs.push_back(std::move(in));
+  }
+  return WrapResults(s->s.Parse(std::move(inputs)));
+}
+
+fbmp_results* fbmp_session_parse_memory(const fbmp_session* s, const char* name,
+                                        const void* data, size_t size,
+                                        uint64_t source_id) {
+  if (s == nullptr || (size != 0 && data == nullptr)) return nullptr;
+  fbmp::Input in = fbmp::Input::Memory(
+      name != nullptr ? name : "",
+      fbmp::ByteView(static_cast<const uint8_t*>(data), size));
+  in.Id(source_id);
+  return WrapResults(s->s.Parse(std::move(in)));
+}
+
+fbmp_results* fbmp_session_parse_ranges(const fbmp_session* s,
+                                        const char* archive_path,
+                                        const uint64_t* offsets,
+                                        const uint64_t* lengths, size_t count,
+                                        uint64_t source_id) {
+  if (s == nullptr || archive_path == nullptr || offsets == nullptr ||
+      lengths == nullptr) {
+    return nullptr;
+  }
+  std::vector<fbmp::ByteRange> ranges(count);
+  for (size_t i = 0; i < count; ++i) ranges[i] = {offsets[i], lengths[i]};
+  fbmp::Input in = fbmp::Input::Ranges(archive_path, std::move(ranges));
+  in.Id(source_id);
+  return WrapResults(s->s.Parse(std::move(in)));
+}
+
+fbmp_results* fbmp_session_parse_compressed(
+    const fbmp_session* s, const char* archive_path, uint64_t offset,
+    uint64_t length, int codec, uint64_t uncompressed_size, uint32_t crc32,
+    uint64_t source_id) {
+  if (s == nullptr || archive_path == nullptr || codec < 0 || codec > 1) {
+    return nullptr;
+  }
+  fbmp::Input in = fbmp::Input::Compressed(archive_path, {offset, length},
+                                           static_cast<fbmp::Codec>(codec),
+                                           uncompressed_size, crc32);
+  in.Id(source_id);
+  return WrapResults(s->s.Parse(std::move(in)));
+}
+
+fbmp_stream* fbmp_stream_open(const fbmp_session* s, const char* name,
+                              uint64_t source_id) {
+  if (s == nullptr) return nullptr;
+  fbmp::InputInfo info;
+  info.name = name != nullptr ? name : "";
+  info.source_id = source_id;
+  return new (std::nothrow) fbmp_stream{s->s.OpenStream(std::move(info))};
+}
+
+fbmp_action fbmp_stream_feed(fbmp_stream* st, const void* data, size_t size,
+                             uint64_t offset, int last) {
+  if (st == nullptr || (size != 0 && data == nullptr)) return FBMP_STOP_ALL;
+  return static_cast<fbmp_action>(
+      st->s.Feed(fbmp::ByteView(static_cast<const uint8_t*>(data), size),
+                 offset, last != 0));
+}
+
+fbmp_results* fbmp_stream_finish(fbmp_stream* st) {
+  if (st == nullptr) return nullptr;
+  fbmp_results* r = WrapResults(st->s.Finish());
+  delete st;
+  return r;
+}
+
+void fbmp_stream_abort(fbmp_stream* st) {
+  if (st == nullptr) return;
+  st->s.Abort();
+  delete st;
+}
+
+fbmp_status fbmp_results_status(const fbmp_results* r) {
+  if (r == nullptr) return FBMP_INVALID_ARGUMENT;
+  return ToC(r->r.status());
+}
+
+size_t fbmp_results_count(const fbmp_results* r) {
+  return r == nullptr ? 0 : r->r.size();
+}
+
+fbmp_status fbmp_results_get(const fbmp_results* r, size_t index,
+                             fbmp_record* out) {
+  if (r == nullptr || out == nullptr || index >= r->r.size()) {
+    return FBMP_INVALID_ARGUMENT;
+  }
+  const fbmp::RecordView v = r->r.at(index);
+  out->timestamp_ns = v.timestamp_ns();
+  out->time_flags = v.time_flags();
+  out->flags = v.flags();
+  out->raw = Str(v.raw());
+  out->byte_offset = v.byte_offset();
+  out->line_number = v.line_number();
+  out->input_index = v.input_index();
+  out->attribute_count = static_cast<uint32_t>(v.attributes().size());
+  return FBMP_OK;
+}
+
+fbmp_status fbmp_results_attribute(const fbmp_results* r, size_t index,
+                                   size_t attribute, fbmp_str* key,
+                                   fbmp_str* value) {
+  if (r == nullptr || index >= r->r.size() || key == nullptr ||
+      value == nullptr) {
+    return FBMP_INVALID_ARGUMENT;
+  }
+  const fbmp::RecordView v = r->r.at(index);
+  const auto attrs = v.attributes();
+  if (attribute >= attrs.size()) return FBMP_INVALID_ARGUMENT;
+  *key = Str(v.Text(attrs[attribute].key));
+  *value = Str(v.Text(attrs[attribute].value));
+  return FBMP_OK;
+}
+
+size_t fbmp_results_input_count(const fbmp_results* r) {
+  return r == nullptr ? 0 : r->r.inputs().size();
+}
+
+fbmp_status fbmp_results_input_status(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) {
+    return FBMP_INVALID_ARGUMENT;
+  }
+  return ToC(r->r.inputs()[input].status);
+}
+
+uint64_t fbmp_results_input_matched(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].records_matched;
+}
+
+void fbmp_results_destroy(fbmp_results* r) { delete r; }
+
+}  // extern "C"
