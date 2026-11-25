@@ -2,17 +2,15 @@
 
 fbmp is a fast bare metal parser for log files. It is a C++20 library (with a C API) that reads logs of any format and returns every record in one unified shape. On the way, it filters with predicates that you combine.
 
-> **Status: all 7 plan phases are built.**
-> - **Parsers:** `lines`, `pattern` (grok-like templates, multi-line stack traces), `jsonl`, `syslog` (RFC 5424 and 3164), `logfmt`, `csv` / `tsv`.
-> - **Inputs:** plain files and folders, bytes in memory, byte ranges in an archive, deflate-compressed ranges, a caller's decoder, and streams fed piece by piece. Together these cover every output mode of [fbme](../fbme).
-> - **Encodings:** UTF-8 and UTF-16 (LE/BE), detected from the BOM or the bytes. UTF-16 is turned into UTF-8 before parsing. See [Text encodings](docs/quickstart.md#text-encodings-utf-8-and-utf-16).
-> - **Your own format:** implement `fbmp::Parser` (or the `LineParser<T>` helper) and register it by name.
->
-> - **Limits:** a CPU limit (`max_cpu_percent`) and a RAM-aware memory budget on the `Context`. See [CPU and memory limits](docs/quickstart.md#cpu-and-memory-limits).
->
-> **Changed:** `Limits::max_input_bytes` now defaults to the Context's memory budget (25% of RAM, at most 16 GB), not a fixed 16 GB. On an 8 GB PC, a single decoded input above 2 GB now fails with `kLimitExceeded` unless you raise the limit.
->
-> The Windows code paths (file mapping, AVX2 kernels) are written but have not been compiled or run yet.
+## Features
+
+- **Parsers:** `lines`, `pattern` (grok-like templates, multi-line stack traces), `jsonl`, `syslog` (RFC 5424 and 3164), `logfmt`, `csv` (TSV too, with `delimiter=tab`).
+- **Inputs:** plain files and folders, bytes in memory, byte ranges in an archive, deflate-compressed ranges, a caller's decoder, and streams fed piece by piece. Together these cover every output mode of [fbme](../fbme).
+- **Encodings:** UTF-8 and UTF-16 (LE/BE), detected from the BOM or the bytes. UTF-16 is turned into UTF-8 before parsing. See [Text encodings](docs/quickstart.md#text-encodings-utf-8-and-utf-16).
+- **Your own format:** implement `fbmp::Parser` (or the `LineParser<T>` helper) and register it by name.
+- **Limits:** a CPU limit (`max_cpu_percent`) and a RAM-aware memory budget on the `Context`. See [CPU and memory limits](docs/quickstart.md#cpu-and-memory-limits).
+
+The Windows code paths (file mapping, AVX2 kernels) have not been compiled or run yet.
 
 ```cpp
 fbmp::Context ctx;
@@ -77,6 +75,7 @@ Other presets: `debug`, `asan`, `tsan`, `fuzz`, `pgo-gen` / `pgo-use`.
 ## Docs
 
 - [docs/quickstart.md](docs/quickstart.md): parsers and their settings, filters, every input kind, streams, callbacks, using fbmp with fbme, writing your own parser, the C API.
+- [docs/configuration.md](docs/configuration.md): what a parsed record looks like, and a worked example for every setting (log file → config → records returned) for each parser, filters, inputs, streams and the C API.
 - [docs/architecture.md](docs/architecture.md): how fbmp works inside, and which tricks were taken from which library.
 
 ## License

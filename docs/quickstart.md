@@ -2,6 +2,8 @@
 
 This page shows how to use fbmp: the parsers, filters, inputs, streams and callbacks, how to use fbmp with fbme, how to write your own parser, and the C API.
 
+For a copy-ready example of every setting, with sample input and output for each parser, see [configuration.md](configuration.md).
+
 ## 1. The three objects
 
 - A **`Context`** owns the thread pool and the SIMD dispatch tables. Make one and reuse it. It is thread-safe.
@@ -62,6 +64,24 @@ Notes:
 - A key the record does not have is not written. `attribute(key)` then gives `""`.
 - In `csv`, `columns` renames a column (`owner=2`) or makes it the timestamp (`ts=0`).
 
+Rules for every `parser_config`:
+- Values are strings. A key the parser does not know is ignored without an error, so check the spelling.
+- Yes/no settings take `true`, `1`, `yes`, `on` or `false`, `0`, `no`, `off`. Any other value keeps the default.
+- Other bad values make `Session::Create` fail with `kInvalidArgument`: for example a two-character `delimiter`, a `year` that is not a number, or a `columns` entry without `=`.
+- There is no `tsv` parser. For tab-separated files, use `csv` with `delimiter=tab`.
+
+Details per parser:
+- **`jsonl`, `logfmt`:** `time_keys` replaces the default list. It does not add to it, so list every key you need.
+- **`jsonl`:** a time key that holds a JSON number is read as a time since 1970. The unit comes from the size of the number: below 1e11 seconds, below 1e14 milliseconds, below 1e17 microseconds, else nanoseconds.
+- **`jsonl`:** attribute filters do not speed up the search, because values are unescaped before they are compared. For a selective search, also add a `Contains(...)` on the raw text.
+- **`logfmt`:** the time format is always detected (`auto`). It cannot be set.
+- **`syslog`:** `year` must be a whole number from 0 to 9999. There is no `level` attribute. The severity is `pri % 8` and the facility is `pri / 8`.
+- **`csv`:** `delimiter` and `quote` must be one character. For the delimiter, `tab` or `\t` also work.
+- **`csv`:** a `columns` entry that names a column by its header name (`text=FreeText`) needs `header=true`. Without a header, use an index (`text=3`).
+- **`csv`:** when `columns` maps the timestamp (`ts=…`), header names are not checked against `time_keys`.
+- **`csv`:** with `quoted_newlines=true`, an input cannot be split for several threads. Each input is parsed on one thread.
+- **`csv`:** the time format is `auto` by name. To force one, build the parser in C++ with `fbmp::MakeCsvParser({.time_format = …})` and pass it as `spec.parser`.
+
 ### Pattern templates
 
 ```
@@ -69,10 +89,11 @@ Notes:
 ```
 
 - **Field names:** `ts` (aliases `time`, `timestamp`) is the timestamp. `_` is skipped. Any other name becomes an attribute with that key, so `%{Owner} %{FunctionName} %{FreeText}` gives exactly those three attributes.
-- **Time types:** `iso8601`, `rfc3164`, `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`, `auto`.
-- **Field ends:** a field runs until the literal after it. The last field takes the rest of the line.
+- **Time types:** `iso8601` (alias `rfc3339`), `rfc3164` (alias `syslog`), `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`, `auto`. `%{ts}` without a type is `auto`.
+- **Field ends:** a field runs until the literal after it, or until the next space or tab when a space follows it in the template. The last field takes the rest of the line.
 - **Spaces:** a space in the template matches one or more spaces or tabs.
-- **Multi-line records:** a line that does not start like the template (for example, it does not begin with a timestamp) continues the record before it. It goes into the `stacktrace` attribute.
+- **Multi-line records:** a line that does not start like the template (for example, it does not begin with a timestamp) continues the record before it. It goes into the `stacktrace` attribute. With `multiline=false`, such a line is a malformed record instead.
+- **Rejected templates:** `Session::Create` fails with `kInvalidArgument` for an empty template, a `%{` without its `}`, an empty name (`%{}`), an unknown time type, or two fields with nothing between them (`%{a}%{b}`).
 
 ## 3. Filters
 
@@ -187,7 +208,7 @@ ctx.memory_budget();    // the budget actually used, in bytes
 
 **`limits.max_input_bytes`** is the largest single input fbmp will decode or gather. The default `0` means "the Context's memory budget". A bigger input fails with `kLimitExceeded`. Set a value to override it.
 
-> **Changed:** `max_input_bytes` used to default to 16 GB. It now follows the memory budget (2 GB on an 8 GB PC). If you parse single decoded files bigger than that, set `memory_budget` or `max_input_bytes` yourself.
+On an 8 GB PC this is 2 GB. If you parse single decoded files bigger than that, set `memory_budget` or `max_input_bytes` yourself.
 
 Collected `Results` keep every decoded input alive until you drop them, and the budget does not limit that. For big jobs, use `on_batch` (and `copy_strings` if you keep records), so each window is freed after it is parsed.
 

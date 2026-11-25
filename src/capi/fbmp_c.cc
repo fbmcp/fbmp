@@ -348,6 +348,27 @@ uint64_t fbmp_results_input_matched(const fbmp_results* r, size_t input) {
   return r->r.inputs()[input].records_matched;
 }
 
+uint64_t fbmp_results_input_bytes(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].bytes;
+}
+
+uint64_t fbmp_results_input_seen(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].records_seen;
+}
+
+uint64_t fbmp_results_input_malformed(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].malformed;
+}
+
+uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r,
+                                          size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].bytes_skipped;
+}
+
 void fbmp_results_destroy(fbmp_results* r) { delete r; }
 
 }  // extern "C"

@@ -197,6 +197,18 @@ FBMP_API fbmp_status fbmp_results_input_status(const fbmp_results* r,
                                                size_t input);
 FBMP_API uint64_t fbmp_results_input_matched(const fbmp_results* r,
                                              size_t input);
+/* Per-input counters. Each returns 0 for a bad index. */
+/* Bytes of the input (before UTF-16 is turned into UTF-8). */
+FBMP_API uint64_t fbmp_results_input_bytes(const fbmp_results* r,
+                                           size_t input);
+/* Records the parser read, matched or not. */
+FBMP_API uint64_t fbmp_results_input_seen(const fbmp_results* r, size_t input);
+/* Records the parser could not read. */
+FBMP_API uint64_t fbmp_results_input_malformed(const fbmp_results* r,
+                                               size_t input);
+/* Bytes never parsed (prefilter, sorted input). */
+FBMP_API uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r,
+                                                   size_t input);
 FBMP_API void fbmp_results_destroy(fbmp_results* r);
 
 #ifdef __cplusplus

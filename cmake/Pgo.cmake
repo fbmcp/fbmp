@@ -1,4 +1,4 @@
-# Profile-guided optimisation (plan §11): build with FBMP_PGO=generate, run
+# Profile-guided optimisation: build with FBMP_PGO=generate, run
 # the benchmark harness as the training workload, then build again with
 # FBMP_PGO=use. The presets do this in three commands:
 #   cmake --preset pgo-gen && cmake --build --preset pgo-gen --target pgo-train

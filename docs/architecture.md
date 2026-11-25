@@ -171,7 +171,7 @@ Pieces are appended to a buffer that keeps 64 zero bytes of padding. After each 
 - `io_uring` (Linux only).
 - Exceptions and RTTI (off in the library, as in fbme).
 
-## Measured against the plan's targets
+## Performance targets
 
 | Target | Measured (Apple M4, one P-core) | Met? |
 |---|---|---|
