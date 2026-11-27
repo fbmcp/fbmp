@@ -1,0 +1,131 @@
+# Pushing a tag vX.Y.Z is the only thing that runs CI. The stages:
+#   1. check the tag matches the project version (cheap, so a wrong tag
+#      fails before any macOS or Windows minutes are spent);
+#   2. the full CI in ci.yml;
+#   3. build, test and package fbmp on macOS and Windows;
+#   4. publish a GitHub release with the packages and their checksums.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  # The tag must match project(VERSION) in CMakeLists.txt, so the package
+  # name and the library's own version never disagree.
+  version:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches project version
+        run: |
+          cmake_version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt)
+          if [ "v$cmake_version" != "$VERSION" ]; then
+            echo "::error::Tag $VERSION does not match CMakeLists.txt version $cmake_version"
+            exit 1
+          fi
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: ci
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            preset: release
+            platform: macos-arm64
+          - os: windows-2022
+            preset: windows-msvc
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A static PCRE2, so the packages need no PCRE2 installed. The Windows
+      # triplet uses the DLL C runtime (/MD), like fbmp itself.
+      - name: Install PCRE2
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            vcpkg install pcre2:x64-windows-static-md
+            root="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md"
+            lib=$(ls "$root"/lib/pcre2-8*.lib | head -n 1)
+            licence="$root/share/pcre2/copyright"
+          else
+            brew install pcre2
+            root="$(brew --prefix pcre2)"
+            lib="$root/lib/libpcre2-8.a"
+            licence="$root/LICENCE.md"
+          fi
+          test -f "$lib" && test -f "$licence"
+          echo "PCRE2_INCLUDE=$root/include" >> "$GITHUB_ENV"
+          echo "PCRE2_LIBRARY=$lib" >> "$GITHUB_ENV"
+          echo "PCRE2_LICENCE=$licence" >> "$GITHUB_ENV"
+
+      # LTO is off so the static library holds plain object code. With LTO
+      # it would hold compiler-specific bitcode that only the exact same
+      # compiler version could link.
+      - name: Configure
+        run: |
+          cmake --preset ${{ matrix.preset }} -DFBMP_LTO=OFF \
+            -DFBMP_WITH_PCRE2=ON -DFBMP_PCRE2_STATIC=ON \
+            "-DFBMP_PCRE2_INCLUDE=$PCRE2_INCLUDE" \
+            "-DFBMP_PCRE2_LIBRARY=$PCRE2_LIBRARY"
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+      # CI tested the default build; this tests the exact build that ships.
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+      - name: Package
+        run: |
+          name="fbmp-${VERSION}-${{ matrix.platform }}"
+          cmake --install "build/${{ matrix.preset }}" --config Release --prefix "$name"
+          cp "$PCRE2_LICENCE" "$name/LICENSE.pcre2"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "$name.zip" "$name"
+            echo "PACKAGE=$name.zip" >> "$GITHUB_ENV"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            echo "PACKAGE=$name.tar.gz" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "fbmp ${{ github.ref_name }}" \
+            --generate-notes

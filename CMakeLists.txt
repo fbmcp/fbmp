@@ -112,6 +112,7 @@ endif()
 if(FBMP_BUILD_SHARED)
   fbmp_add_library(fbmp_shared SHARED)
   fbmp_hide_libdeflate_symbols(fbmp_shared)
+  fbmp_hide_pcre2_symbols(fbmp_shared)
   target_compile_definitions(fbmp_shared INTERFACE FBMP_SHARED)
   set_target_properties(fbmp_shared PROPERTIES
     OUTPUT_NAME fbmp

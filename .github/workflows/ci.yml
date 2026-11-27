@@ -1,0 +1,90 @@
+# Style, the test suite in release and under both sanitizers on macOS, the
+# Windows builds, and a short fuzz run that keeps its corpus between runs.
+#
+# It runs only as the first stage of release.yml, when a vX.Y.Z tag is
+# pushed. Nothing else starts it.
+name: ci
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  style:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM (clang-format, clang-tidy) and PCRE2
+        run: brew install llvm pcre2
+      - run: cmake --preset release
+      - run: cmake --build --preset release --target format-check
+      - run: cmake --build --preset release --target lint
+
+  macos:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [release, asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      # PCRE2 is optional; installing it runs the Filter::Regex tests too.
+      - name: Install PCRE2
+        run: brew install pcre2
+      - run: cmake --preset ${{ matrix.preset }} -DFBMP_WITH_PCRE2=ON
+      - run: cmake --build --preset ${{ matrix.preset }} -j 4
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+  windows:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [windows-msvc, windows-clang-cl]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+  fuzz:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parsers, search]
+    env:
+      SECONDS_PER_TARGET: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM (libFuzzer runtime)
+        run: brew install llvm
+      - run: cmake --preset fuzz
+      - run: cmake --build --preset fuzz -j 4
+      - name: Restore corpus
+        uses: actions/cache/restore@v4
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.target }}-
+      - name: Fuzz
+        run: |
+          mkdir -p corpus/${{ matrix.target }} artifacts
+          ./build/fuzz/fuzz/fbmp_${{ matrix.target }}_fuzzer \
+            -max_total_time=$SECONDS_PER_TARGET -timeout=20 \
+            -rss_limit_mb=4096 -artifact_prefix=artifacts/ \
+            corpus/${{ matrix.target }}
+      - name: Save corpus
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+      - name: Upload crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: artifacts/

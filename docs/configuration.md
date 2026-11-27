@@ -1242,6 +1242,7 @@ Set them with `-D` when you run CMake, or use a preset.
 | Option | Default | What it does |
 |---|---|---|
 | `FBMP_WITH_PCRE2` | `AUTO` | Regex filters. `AUTO`: on if PCRE2 is installed; `ON`: required; `OFF`: left out. |
+| `FBMP_PCRE2_STATIC` | `OFF` | Set it when `FBMP_PCRE2_LIBRARY` points to a static PCRE2. The shared library then contains PCRE2 and keeps its symbols private. The PCRE2 library is installed next to the static library, which needs it to link. The release packages are built this way. |
 | `FBMP_BUILD_SHARED` | `ON` | Also build a shared library. |
 | `FBMP_LTO` | `ON` | Link-time optimisation in release builds. |
 | `FBMP_BUILD_TESTS` | on when fbmp is the main project | Build the unit tests. |
