@@ -65,8 +65,8 @@ TEST(ContextLimitsTest, BudgetFollowsRam) {
 }
 
 TEST(ContextLimitsTest, ExplicitBudgetWins) {
-  ContextLimits l = ResolveContext(Options(0, 100, 300 * kMB),
-                                   Cpu(4, 4, 64 * kGB));
+  ContextLimits l =
+      ResolveContext(Options(0, 100, 300 * kMB), Cpu(4, 4, 64 * kGB));
   EXPECT_EQ(l.memory_budget, 300 * kMB);
   EXPECT_EQ(l.window_bytes, 150 * kMB);
   // A tiny budget still keeps a 64 MB window.
@@ -185,7 +185,7 @@ TEST(ContextLimitsTest, SmallWindowGivesSameRecords) {
   };
   int big_first = 0;
   int small_first = 0;
-  const std::string big = run(4 * kGB, &big_first);    // 1 GB window.
+  const std::string big = run(4 * kGB, &big_first);        // 1 GB window.
   const std::string small = run(128 * kMB, &small_first);  // 64 MB window.
   ASSERT_FALSE(big.empty());
   EXPECT_EQ(small, big);
@@ -219,8 +219,8 @@ TEST(CpuGovernorTest, CapsMeasuredCpu) {
   std::atomic<uint64_t> sink{0};
   auto spin = [&](size_t) {
     // About 2 ms of work, like a parse slice.
-    const auto end = std::chrono::steady_clock::now() +
-                     std::chrono::milliseconds(2);
+    const auto end =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
     uint64_t x = 0;
     while (std::chrono::steady_clock::now() < end) ++x;
     sink.fetch_add(x, std::memory_order_relaxed);
@@ -228,9 +228,9 @@ TEST(CpuGovernorTest, CapsMeasuredCpu) {
   const double cpu0 = ProcessCpuSeconds();
   const auto wall0 = std::chrono::steady_clock::now();
   pool.ParallelFor(400, spin);  // 0.8 s of work: ~0.53 s at 1.5 cores.
-  const double wall = std::chrono::duration<double>(
-                          std::chrono::steady_clock::now() - wall0)
-                          .count();
+  const double wall =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - wall0)
+          .count();
   const double busy = (ProcessCpuSeconds() - cpu0) / wall;
   EXPECT_LE(busy, kCores * 1.1) << "wall " << wall;
   EXPECT_GE(busy, kCores * 0.7) << "wall " << wall;  // Not starved either.

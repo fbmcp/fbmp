@@ -1,6 +1,7 @@
-// libFuzzer target: every built-in parser on arbitrary bytes. Checks that
-// nothing crashes, that every span resolves inside its batch, and that a
-// Stream fed in pieces gives the same records as one buffer, with and
+// libFuzzer target: every built-in parser, and the example plugin parser
+// through the C plugin ABI (registered in this process), on arbitrary bytes.
+// Checks that nothing crashes, that every span resolves inside its batch, and
+// that a Stream fed in pieces gives the same records as one buffer, with and
 // without the SIMD prefilter.
 
 #include <cstdint>
@@ -8,6 +9,10 @@
 #include <string>
 
 #include "fbmp/fbmp.h"
+#include "fbmp/fbmp_c.h"
+
+// The example plugin's source: its ColonParser and plugin exports.
+#include "examples/plugin_colon/colon_plugin.cc"
 
 namespace {
 
@@ -28,6 +33,13 @@ std::string Dump(const fbmp::Results& r) {
   return out;
 }
 
+bool RegisterPluginParser() {
+  fbmp::plugin::HostSlot() = fbmp_plugin_host();
+  return fbmp::Registry::Global()
+      .Register("colon", fbmp::plugin::Vtable<ColonParser>(), nullptr)
+      .ok();
+}
+
 fbmp::Context& Ctx() {
   static fbmp::Context ctx(fbmp::ContextOptions{1});
   return ctx;
@@ -41,10 +53,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const uint8_t piece = static_cast<uint8_t>(data[1] | 1);
   data += 2;
   size -= 2;
-  static const char* kParsers[] = {"lines",  "pattern", "jsonl",
-                                   "syslog", "logfmt",  "csv"};
+  static const bool kRegistered = RegisterPluginParser();
+  if (!kRegistered) abort();
+  static const char* const kParsers[] = {"lines",  "pattern", "jsonl", "syslog",
+                                         "logfmt", "csv",     "colon"};
   fbmp::SessionSpec spec;
-  spec.parser_name = kParsers[selector % 6];
+  spec.parser_name = kParsers[selector % 7];
   if (spec.parser_name == "pattern") {
     spec.parser_config = {
         {"pattern", "%{ts} [%{level}] %{thread} %{source}: %{msg}"}};

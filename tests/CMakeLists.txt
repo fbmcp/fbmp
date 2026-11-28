@@ -18,6 +18,7 @@ add_executable(fbmp_tests
   filter_test.cc
   inputs_test.cc
   parsers_test.cc
+  plugin_test.cc
   registry_test.cc
   simd_test.cc
   stream_test.cc
@@ -30,6 +31,46 @@ target_compile_definitions(fbmp_tests PRIVATE
 if(FBMP_PCRE2_FOUND)
   target_compile_definitions(fbmp_tests PRIVATE FBMP_WITH_PCRE2)
 endif()
+
+# Test plugins, built the way users build theirs: headers only, no link to
+# fbmp. "good" holds the example plugin; "bad" holds plugins that must be
+# refused.
+add_subdirectory(${PROJECT_SOURCE_DIR}/examples/plugin_colon
+  ${CMAKE_CURRENT_BINARY_DIR}/plugin_colon)
+set_target_properties(fbmp_colon PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/plugins_good)
+# The same plugin as "colon_c", for the C API test (the global registry
+# already has a C++ "colon" from registry_test.cc).
+add_library(fbmp_colon_c MODULE
+  ${PROJECT_SOURCE_DIR}/examples/plugin_colon/colon_plugin.cc)
+target_link_libraries(fbmp_colon_c PRIVATE fbmp::plugin_sdk)
+target_compile_definitions(fbmp_colon_c PRIVATE
+  FBMP_COLON_PARSER_NAME="colon_c")
+set_target_properties(fbmp_colon_c PROPERTIES PREFIX ""
+  CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/plugins_c)
+# With MSVC it uses the other C runtime than the tests (/MDd against /MD,
+# or the reverse), to show that no C++ type crosses the plugin boundary.
+if(MSVC)
+  set_target_properties(fbmp_colon_c PROPERTIES MSVC_RUNTIME_LIBRARY
+    "MultiThreaded$<$<NOT:$<CONFIG:Debug>>:Debug>DLL")
+endif()
+add_dependencies(fbmp_tests fbmp_colon_c)
+foreach(name clash future_abi)
+  add_library(fbmp_${name} MODULE plugins/${name}_plugin.c)
+  target_link_libraries(fbmp_${name} PRIVATE fbmp::plugin_sdk)
+  set_target_properties(fbmp_${name} PROPERTIES PREFIX ""
+    C_VISIBILITY_PRESET hidden
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/plugins_bad)
+  add_dependencies(fbmp_tests fbmp_${name})
+endforeach()
+add_dependencies(fbmp_tests fbmp_colon)
+target_compile_definitions(fbmp_tests PRIVATE
+  FBMP_TEST_COLON_PLUGIN="$<TARGET_FILE:fbmp_colon>"
+  FBMP_TEST_COLON_C_PLUGIN="$<TARGET_FILE:fbmp_colon_c>"
+  FBMP_TEST_CLASH_PLUGIN="$<TARGET_FILE:fbmp_clash>"
+  FBMP_TEST_FUTURE_ABI_PLUGIN="$<TARGET_FILE:fbmp_future_abi>"
+  FBMP_TEST_GOOD_PLUGIN_DIR="$<TARGET_FILE_DIR:fbmp_colon>")
 
 include(GoogleTest)
 gtest_discover_tests(fbmp_tests DISCOVERY_MODE PRE_TEST)

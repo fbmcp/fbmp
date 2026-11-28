@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fbmp/fbmp.h"
+#include "src/plugin/plugin_loader.h"
 
 struct fbmp_context {
   fbmp::Context ctx;
@@ -23,6 +24,10 @@ struct fbmp_session {
 
 struct fbmp_results {
   fbmp::Results r;
+};
+
+struct fbmp_plugin {
+  fbmp::PluginInfo info;
 };
 
 struct fbmp_stream {
@@ -117,8 +122,8 @@ fbmp_filter* fbmp_filter_time_range(int64_t from_ns, int64_t to_ns) {
 
 fbmp_filter* fbmp_filter_none(void) { return Wrap(fbmp::Filter::None()); }
 
-fbmp_filter* fbmp_filter_text(int text_op, const char* value,
-                              size_t value_size, int case_insensitive) {
+fbmp_filter* fbmp_filter_text(int text_op, const char* value, size_t value_size,
+                              int case_insensitive) {
   if (text_op < 0 || text_op > 3) return nullptr;
   return Wrap(fbmp::Filter::Text(
       fbmp::FieldRef::Raw(), static_cast<fbmp::TextOp>(text_op),
@@ -198,6 +203,75 @@ fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
 }
 
 void fbmp_session_destroy(fbmp_session* s) { delete s; }
+
+fbmp_status fbmp_register_parser(const char* name,
+                                 const fbmp_parser_vtable* vtable, void* user) {
+  if (name == nullptr || vtable == nullptr) return FBMP_INVALID_ARGUMENT;
+  return ToC(fbmp::Registry::Global().Register(name, *vtable, user));
+}
+
+const fbmp_host_api* fbmp_plugin_host(void) {
+  return &fbmp::internal::HostApi();
+}
+
+fbmp_status fbmp_unregister_parser(const char* name) {
+  if (name == nullptr) return FBMP_INVALID_ARGUMENT;
+  return ToC(fbmp::Registry::Global().Unregister(name));
+}
+
+int fbmp_parser_exists(const char* name) {
+  return name != nullptr && fbmp::Registry::Global().Contains(name) ? 1 : 0;
+}
+
+fbmp_status fbmp_plugin_load(const char* path, fbmp_plugin** out) {
+  if (path == nullptr || out == nullptr) return FBMP_INVALID_ARGUMENT;
+  *out = nullptr;
+  fbmp::Result<fbmp::PluginInfo> info =
+      fbmp::Registry::Global().LoadPlugin(path);
+  if (!info.ok()) return ToC(info.status());
+  *out = new (std::nothrow) fbmp_plugin{*info};
+  if (*out == nullptr) {
+    (void)fbmp::Registry::Global().UnloadPlugin(*info);
+    return FBMP_OUT_OF_MEMORY;
+  }
+  return FBMP_OK;
+}
+
+fbmp_status fbmp_plugin_load_dir(const char* dir, fbmp_plugin** out) {
+  if (dir == nullptr || out == nullptr) return FBMP_INVALID_ARGUMENT;
+  *out = nullptr;
+  fbmp::Result<std::vector<fbmp::PluginInfo>> infos =
+      fbmp::Registry::Global().LoadPluginDir(dir);
+  if (!infos.ok()) return ToC(infos.status());
+  fbmp::PluginInfo all;
+  all.path = dir;
+  for (const fbmp::PluginInfo& i : *infos) {
+    all.parsers.insert(all.parsers.end(), i.parsers.begin(), i.parsers.end());
+  }
+  *out = new (std::nothrow) fbmp_plugin{std::move(all)};
+  if (*out == nullptr) {
+    for (const fbmp::PluginInfo& i : *infos) {
+      (void)fbmp::Registry::Global().UnloadPlugin(i);
+    }
+    return FBMP_OUT_OF_MEMORY;
+  }
+  return FBMP_OK;
+}
+
+size_t fbmp_plugin_parser_count(const fbmp_plugin* p) {
+  return p == nullptr ? 0 : p->info.parsers.size();
+}
+
+const char* fbmp_plugin_parser_name(const fbmp_plugin* p, size_t index) {
+  if (p == nullptr || index >= p->info.parsers.size()) return nullptr;
+  return p->info.parsers[index].c_str();
+}
+
+void fbmp_plugin_unload(fbmp_plugin* p) {
+  if (p == nullptr) return;
+  (void)fbmp::Registry::Global().UnloadPlugin(p->info);
+  delete p;
+}
 
 fbmp_results* fbmp_session_parse_file(const fbmp_session* s, const char* path,
                                       uint64_t source_id) {
@@ -363,8 +437,7 @@ uint64_t fbmp_results_input_malformed(const fbmp_results* r, size_t input) {
   return r->r.inputs()[input].malformed;
 }
 
-uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r,
-                                          size_t input) {
+uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r, size_t input) {
   if (r == nullptr || input >= r->r.inputs().size()) return 0;
   return r->r.inputs()[input].bytes_skipped;
 }

@@ -221,6 +221,9 @@ struct SessionSpec {
   const Parser* parser = nullptr;
   std::string parser_name;
   ParserConfig parser_config;
+  // Where parser_name is looked up; nullptr: Registry::Global(). Only used
+  // while the Session is built.
+  const Registry* registry = nullptr;
 
   Filter filter;
   FieldMask fields = kWantAll;
@@ -332,8 +335,8 @@ struct ContextOptions {
   // buffers. 0: 25% of RAM, at most 16 GB (1 GB if RAM can't be read).
   uint64_t memory_budget = 0;
   // Share of all logical cores this Context may keep busy, 1-100. 0 means
-  // 100; larger values are clamped to 100. It caps fbmp's own threads only, not other
-  // programs. Below 100 it lowers the thread count and paces the threads.
+  // 100; larger values are clamped to 100. It caps fbmp's own threads only, not
+  // other programs. Below 100 it lowers the thread count and paces the threads.
   int max_cpu_percent = 100;
 };
 

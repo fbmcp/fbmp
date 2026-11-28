@@ -3,8 +3,8 @@
 //   ts=2024-05-01T12:30:45Z level=warn msg="disk almost full" free=1.2GB
 //
 // A time key fills the timestamp; every other key becomes an attribute
-// with its key as written. A quoted value with escapes is unescaped into the batch's own buffer;
-// every other value points straight into the input.
+// with its key as written. A quoted value with escapes is unescaped into the
+// batch's own buffer; every other value points straight into the input.
 
 #include <string>
 
@@ -37,12 +37,13 @@ std::string Unescape(std::string_view v) {
     char c = v[i];
     if (c == '\\' && i + 1 < v.size()) {
       c = v[++i];
-      if (c == 'n')
+      if (c == 'n') {
         c = '\n';
-      else if (c == 't')
+      } else if (c == 't') {
         c = '\t';
-      else if (c == 'r')
+      } else if (c == 'r') {
         c = '\r';
+      }
     }
     out.push_back(c);
   }

@@ -50,9 +50,8 @@ TEST(FilterCompileTest, RequiredLiterals) {
   const Filter fc = Filter::AttrContains("msg", "disk");
   EXPECT_EQ(Compile(fc).required_literals(), std::vector<std::string>{"disk"});
   EXPECT_TRUE(Compile(fc, false).required_literals().empty());
-  EXPECT_TRUE(Compile(Filter::AttrContains("msg", "a\"b"))
-                  .required_literals()
-                  .empty());
+  EXPECT_TRUE(
+      Compile(Filter::AttrContains("msg", "a\"b")).required_literals().empty());
   // Case-insensitive.
   const CompiledFilter ci =
       Compile(Filter::Contains("AbC", Case::kInsensitive));
@@ -115,16 +114,14 @@ TEST_F(FilterEvalTest, Predicates) {
   EXPECT_EQ(Messages(Run(Filter::AttrEquals("level", "warn") ||
                          Filter::AttrEquals("level", "error"))),
             (V{"b", "c"}));
-  EXPECT_EQ(Messages(Run(Filter::AttrContains("level", "o"))),
-            (V{"a", "c"}));
+  EXPECT_EQ(Messages(Run(Filter::AttrContains("level", "o"))), (V{"a", "c"}));
   EXPECT_EQ(Messages(Run(Filter::TimeRange(int64_t{1500} * 1'000'000'000,
                                            int64_t{3000} * 1'000'000'000))),
             (V{"b"}));
   EXPECT_EQ(Messages(Run(Filter::AttrEquals("user", "bob"))), (V{"a", "c"}));
   EXPECT_EQ(Messages(Run(Filter::AttrEquals("app", "web"))), (V{"a", "b"}));
-  EXPECT_EQ(
-      Messages(Run(Filter::AttrEquals("app", "WEB", Case::kInsensitive))),
-      (V{"a", "b", "d"}));
+  EXPECT_EQ(Messages(Run(Filter::AttrEquals("app", "WEB", Case::kInsensitive))),
+            (V{"a", "b", "d"}));
   EXPECT_EQ(
       Messages(Run(Filter::Text(FieldRef::Attr("app"), TextOp::kPrefix, "d"))),
       (V{"c"}));
@@ -152,8 +149,7 @@ TEST_F(FilterEvalTest, Regex) {
   ASSERT_TRUE(s.ok());
   EXPECT_EQ(Messages(s->ParseBytes(Bytes(log_))),
             (std::vector<std::string>{"a", "c"}));
-  spec.filter =
-      Filter::Regex("^W", FieldRef::Attr("app"), Case::kInsensitive);
+  spec.filter = Filter::Regex("^W", FieldRef::Attr("app"), Case::kInsensitive);
   s = Session::Create(ctx_, spec);
   ASSERT_TRUE(s.ok());
   EXPECT_EQ(Messages(s->ParseBytes(Bytes(log_))),

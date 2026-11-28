@@ -96,8 +96,9 @@ bool LiteralSearcher::Build(const std::vector<std::string>& literals,
     if (lit.empty()) return false;
     std::string folded = lit;
     if (ci_) {
-      for (char& c : folded)
+      for (char& c : folded) {
         c = static_cast<char>(Lower(static_cast<uint8_t>(c)));
+      }
     }
     if (std::find(literals_.begin(), literals_.end(), folded) ==
         literals_.end()) {

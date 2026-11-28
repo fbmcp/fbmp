@@ -78,7 +78,8 @@ struct Stream::Impl {
   // encoding is known; UTF-16 is turned into UTF-8 before it is appended.
   void Take(ByteView piece, bool last) {
     if (!encoding_known) {
-      first_bytes.append(reinterpret_cast<const char*>(piece.data()), piece.size());
+      first_bytes.append(reinterpret_cast<const char*>(piece.data()),
+                         piece.size());
       if (first_bytes.size() < internal::kDetectBytes && !last) return;
       encoding_known = true;
       const internal::DetectedEncoding enc =
@@ -88,6 +89,8 @@ struct Stream::Impl {
       if (enc.encoding != Encoding::kUtf8) {
         utf16.emplace(enc.encoding == Encoding::kUtf16Be);
         first.erase(0, enc.bom);
+      } else {
+        utf8_bom = enc.bom;  // Skipped by Prepare(), like a whole input.
       }
       Put(ByteView(reinterpret_cast<const uint8_t*>(first.data()),
                    first.size()),
@@ -104,8 +107,8 @@ struct Stream::Impl {
     }
     utf8.clear();
     utf16->Feed(bytes.data(), bytes.size(), last, &utf8);
-    Append(ByteView(reinterpret_cast<const uint8_t*>(utf8.data()),
-                    utf8.size()));
+    Append(
+        ByteView(reinterpret_cast<const uint8_t*>(utf8.data()), utf8.size()));
   }
 
   // Parses what is left and flushes the open batch.
@@ -180,10 +183,12 @@ struct Stream::Impl {
         static_cast<const char*>(std::memchr(data(), '\n', size()));
     if (nl == nullptr && !last && size() < (size_t{64} << 10)) return false;
     prepared = true;
-    if (size() >= 3 && std::memcmp(data(), "\xEF\xBB\xBF", 3) == 0) {
-      start += 3;
-      buf_offset += 3;
-    }
+    // Only the BOM that encoding detection found. After UTF-16 has been
+    // turned into UTF-8, a leading EF BB BF is the character U+FEFF of
+    // the text (a second BOM), which a whole input keeps too.
+    const size_t bom = std::min(utf8_bom, size());
+    start += bom;
+    buf_offset += bom;
     const std::string_view head(data(),
                                 std::min<size_t>(size(), size_t{64} << 10));
     Result<size_t> skip =
@@ -216,7 +221,8 @@ struct Stream::Impl {
   bool encoding_known = false;
   std::string first_bytes;  // Held until the encoding is known.
   std::optional<internal::Utf16Decoder> utf16;
-  std::string utf8;  // The last piece, turned into UTF-8.
+  size_t utf8_bom = 0;    // Bytes of a UTF-8 BOM at the front, not yet skipped.
+  std::string utf8;       // The last piece, turned into UTF-8.
   bool done = false;      // Everything parsed.
   bool finished = false;  // Finish() returned the results.
   bool aborted = false;

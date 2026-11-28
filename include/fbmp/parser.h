@@ -23,14 +23,20 @@
 //       }
 //       return true;  // false: the line is malformed
 //     }
-//
-// The parser decides which attributes a record gets and what their keys
-// are. Document them, so clients know what to look up and filter on.
 //   };
 //   FBMP_REGISTER_PARSER("my", [](const fbmp::ParserConfig&)
 //       -> fbmp::Result<std::unique_ptr<fbmp::Parser>> {
 //     return std::unique_ptr<fbmp::Parser>(new MyParser);
 //   });
+//
+// The parser decides which attributes a record gets and what their keys
+// are. Document them, so clients know what to look up and filter on.
+//
+// This C++ contract is for parsers built together with fbmp (in this
+// repository, or in an application that links fbmp with the same compiler).
+// A parser in its own plugin file (.dll / .dylib / .so) uses the C ABI in
+// fbmp/plugin.h instead, most easily through fbmp/plugin_sdk.h, and is
+// loaded with Registry::LoadPlugin(). See docs/writing-parsers.md.
 
 #ifndef FBMP_INCLUDE_FBMP_PARSER_H_
 #define FBMP_INCLUDE_FBMP_PARSER_H_
@@ -47,6 +53,7 @@
 
 #include "fbmp/export.h"
 #include "fbmp/lines.h"
+#include "fbmp/plugin.h"
 #include "fbmp/record.h"
 #include "fbmp/status.h"
 
@@ -286,24 +293,78 @@ FBMP_API std::string_view ConfigValue(const ParserConfig& config,
 
 using ParserFactory = Result<std::unique_ptr<Parser>> (*)(const ParserConfig&);
 
-// Parsers by name. The built-in parsers are always registered: "lines",
-// "pattern", "jsonl", "syslog", "logfmt", "csv".
+// Makes parsers of one type from their settings. Register one with a
+// Registry to make the type available by name. Create() may be called from
+// many threads at once.
+class FBMP_API ParserProvider {
+ public:
+  virtual ~ParserProvider() = default;
+  virtual Result<std::unique_ptr<Parser>> Create(
+      const ParserConfig& config) const = 0;
+};
+
+// A plugin file loaded into a Registry, and the parser names it added.
+struct PluginInfo {
+  std::string path;
+  std::vector<std::string> parsers;
+};
+
+// Parsers by name. The global registry holds the built-in parsers:
+// "lines", "pattern", "jsonl", "syslog", "logfmt", "csv", plus any compiled
+// in with the CMake option FBMP_EXTRA_PARSERS. A Session uses the global
+// registry unless SessionSpec::registry names another one.
 class FBMP_API Registry {
  public:
+  enum class Builtins : uint8_t {
+    kInclude,  // Start with the built-in parsers.
+    kExclude,  // Start empty.
+  };
+
   static Registry& Global();
 
-  // Adds a parser. kInvalidArgument if the name is taken.
-  Status Register(std::string_view name, ParserFactory factory);
-  Result<std::unique_ptr<Parser>> Create(std::string_view name,
-                                         const ParserConfig& config = {}) const;
-  std::vector<std::string> Names() const;
-
-  Registry();
+  explicit Registry(Builtins builtins = Builtins::kInclude);
   ~Registry();
   Registry(const Registry&) = delete;
   Registry& operator=(const Registry&) = delete;
 
+  // Adds a parser type. kInvalidArgument if the name is empty or taken.
+  Status Register(std::string_view name, ParserFactory factory);
+  Status Register(std::string_view name,
+                  std::shared_ptr<const ParserProvider> provider);
+  // Adds a parser type written against the C ABI (fbmp/plugin.h), from the
+  // same process: C, C#, Python, ... The vtable is copied.
+  Status Register(std::string_view name, const fbmp_parser_vtable& vtable,
+                  void* user);
+  // Removes a parser type. Parsers already made from it keep working.
+  // kNotFound if there is none.
+  Status Unregister(std::string_view name);
+
+  bool Contains(std::string_view name) const;
+  Result<std::unique_ptr<Parser>> Create(std::string_view name,
+                                         const ParserConfig& config = {}) const;
+  std::vector<std::string> Names() const;
+
+  // Loads a plugin file (UTF-8 path) and registers its parsers. All or
+  // nothing: if the plugin fails or a name is taken, nothing is added.
+  //   kIo: the file could not be loaded (detail: the OS error number);
+  //   kNotFound: it does not export fbmp_plugin_init;
+  //   kUnsupported: it was built for another FBMP_PLUGIN_ABI_VERSION;
+  //   kInvalidArgument: a name is taken or a vtable is incomplete;
+  //   or the status its fbmp_plugin_init returned.
+  // The file stays loaded while any parser made from it lives.
+  Result<PluginInfo> LoadPlugin(std::string_view path);
+  // Loads every plugin file in a folder, in name order: names that start
+  // with "fbmp_" and end in ".dll" (Windows), ".dylib" or ".so" (macOS) or
+  // ".so" (others). All or nothing, like LoadPlugin().
+  Result<std::vector<PluginInfo>> LoadPluginDir(std::string_view dir);
+  // Removes the plugin's parser types (see Unregister()).
+  Status UnloadPlugin(const PluginInfo& plugin);
+
  private:
+  using Entry = std::pair<std::string, std::shared_ptr<const ParserProvider>>;
+  // Adds every entry, or none if a name is empty or taken.
+  Status RegisterAll(std::vector<Entry> entries);
+
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

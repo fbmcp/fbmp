@@ -116,7 +116,7 @@ size_t ConvertUnits(const uint8_t* src, size_t n, bool last, uint8_t* dst,
 
 template <bool kWrite>
 size_t ConvertAny(bool big_endian, const uint8_t* src, size_t n, bool last,
-               uint8_t* dst, size_t* consumed) {
+                  uint8_t* dst, size_t* consumed) {
   return big_endian ? ConvertUnits<true, kWrite>(src, n, last, dst, consumed)
                     : ConvertUnits<false, kWrite>(src, n, last, dst, consumed);
 }
@@ -178,9 +178,8 @@ void Utf16Decoder::Feed(const uint8_t* src, size_t n, bool last,
     const size_t have = carry_size_ + take;
     uint8_t utf8[8];
     size_t consumed = 0;
-    const size_t w = ConvertAny<true>(big_endian_, tmp, have,
-                                             last && take == n, utf8,
-                                             &consumed);
+    const size_t w = ConvertAny<true>(big_endian_, tmp, have, last && take == n,
+                                      utf8, &consumed);
     out->append(reinterpret_cast<const char*>(utf8), w);
     if (consumed == 0) {  // Still cut (all of `src` is in tmp): wait.
       std::memcpy(carry_, tmp, have);

@@ -190,8 +190,7 @@ FieldMask Needed(const Tmp& t) {
       return kWantTimestamp;
     case Kind::kText:
     case Kind::kRegex:
-      return n.where.kind() == FieldRef::Kind::kAttribute ? kWantAttributes
-                                                         : 0;
+      return n.where.kind() == FieldRef::Kind::kAttribute ? kWantAttributes : 0;
     default:
       return 0;
   }

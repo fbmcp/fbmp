@@ -64,9 +64,11 @@ class TempDir {
 // A deterministic pattern-format log with stack traces and some noise.
 inline std::string MakePatternLog(size_t lines, uint32_t seed = 1) {
   std::mt19937 rng(seed);
-  static const char* kLevels[] = {"INFO", "DEBUG", "WARN", "ERROR", "INFO"};
-  static const char* kWords[] = {"connection", "timeout", "user",  "disk",
-                                 "request",    "refused", "cache", "miss"};
+  static const char* const kLevels[] = {"INFO", "DEBUG", "WARN", "ERROR",
+                                        "INFO"};
+  static const char* const kWords[] = {"connection", "timeout", "user",
+                                       "disk",       "request", "refused",
+                                       "cache",      "miss"};
   std::string out;
   int64_t sec = 1714566600;
   for (size_t i = 0; i < lines; ++i) {
@@ -103,7 +105,7 @@ inline std::string MakePatternLog(size_t lines, uint32_t seed = 1) {
   return out;
 }
 
-inline const char* kPattern =
+inline constexpr const char* kPattern =
     "%{ts:iso8601} [%{level}] %{thread} %{source}: %{msg}";
 
 }  // namespace fbmp::test

@@ -22,7 +22,7 @@ TEST(CapiTest, Errors) {
 
 TEST(CapiTest, InputCounters) {
   fbmp_context* ctx = fbmp_context_create(1);
-  fbmp_filter* f = fbmp_filter_text(0, "x", 1, 0)  /* contains */;
+  fbmp_filter* f = fbmp_filter_text(0, "x", 1, 0) /* contains */;
   ASSERT_NE(f, nullptr);
   fbmp_session* s = nullptr;
   ASSERT_EQ(fbmp_session_create(ctx, "lines", nullptr, 0, f, nullptr, &s),

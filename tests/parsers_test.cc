@@ -92,8 +92,8 @@ TEST(PatternParserTest, FieldsAndStackTraces) {
 TEST(PatternParserTest, AnyNameIsAnAttribute) {
   Results r = RunSpec(
       "2024-05-01T12:30:45Z alice Payment.Charge free text here\n",
-      Named("pattern", {{"pattern",
-                         "%{ts} %{Owner} %{FunctionName} %{FreeText}"}}));
+      Named("pattern",
+            {{"pattern", "%{ts} %{Owner} %{FunctionName} %{FreeText}"}}));
   ASSERT_EQ(r.size(), 1u);
   RecordView v = r.at(0);
   EXPECT_EQ(Keys(v), (V{"Owner", "FunctionName", "FreeText"}));

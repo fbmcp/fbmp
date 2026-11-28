@@ -33,9 +33,33 @@ jobs:
       # PCRE2 is optional; installing it runs the Filter::Regex tests too.
       - name: Install PCRE2
         run: brew install pcre2
-      - run: cmake --preset ${{ matrix.preset }} -DFBMP_WITH_PCRE2=ON
+      # The example in-repo parser is compiled in, so its test runs too.
+      - run: >-
+          cmake --preset ${{ matrix.preset }} -DFBMP_WITH_PCRE2=ON
+          -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
       - run: cmake --build --preset ${{ matrix.preset }} -j 4
       - run: ctest --preset ${{ matrix.preset }} -j 4
+      # A plugin built on its own against the installed package, the way
+      # users build theirs.
+      - name: Out-of-tree plugin
+        if: matrix.preset == 'release'
+        run: |
+          cmake --install build/release --prefix "$PWD/install"
+          cmake -S install/share/fbmp/examples/plugin_colon -B build/plugin \
+            -DCMAKE_PREFIX_PATH="$PWD/install" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/plugin
+          test -f build/plugin/fbmp_colon.so
+      # A parser written in C#, registered through the plugin ABI and used
+      # through the C API of the shared library.
+      - uses: actions/setup-dotnet@v4
+        if: matrix.preset == 'release'
+        with:
+          dotnet-version: 8.0.x
+      - name: C# parser
+        if: matrix.preset == 'release'
+        run: >-
+          FBMP_LIBRARY="$PWD/build/release/libfbmp.dylib"
+          dotnet run --project examples/csharp -c Release
 
   windows:
     runs-on: windows-2022
@@ -45,7 +69,9 @@ jobs:
         preset: [windows-msvc, windows-clang-cl]
     steps:
       - uses: actions/checkout@v4
-      - run: cmake --preset ${{ matrix.preset }}
+      - run: >-
+          cmake --preset ${{ matrix.preset }}
+          -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
       - run: cmake --build --preset ${{ matrix.preset }} --parallel
       - run: ctest --preset ${{ matrix.preset }} -j 4
 

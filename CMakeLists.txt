@@ -14,6 +14,8 @@ option(FBMP_BUILD_FBME_BRIDGE
   "Build the fbme bridge examples and test when fbme is found" ON)
 set(FBMP_FBME_DIR "${PROJECT_SOURCE_DIR}/../fbme" CACHE PATH
   "fbme source tree for the bridge examples (optional)")
+set(FBMP_EXTRA_PARSERS "" CACHE STRING
+  "Folders of parsers to compile into the library (each has a parser.cmake)")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,7 +52,9 @@ set(FBMP_SOURCES
   src/input/loader.cc
   src/parsers/csv.cc
   src/parsers/jsonl.cc
+  src/parsers/builtin_list.cc
   src/parsers/keymap.cc
+  src/parsers/lines.cc
   src/parsers/logfmt.cc
   src/parsers/pattern.cc
   src/parsers/registry.cc
@@ -58,25 +62,35 @@ set(FBMP_SOURCES
   src/platform/cpu.cc
   src/platform/cpu_governor.cc
   src/platform/thread_pool.cc
+  src/plugin/c_parser.cc
+  src/plugin/plugin_loader.cc
   src/simd/simd_avx2.cc
   src/simd/simd_dispatch.cc
   src/simd/simd_neon.cc
 )
 if(WIN32)
   list(APPEND FBMP_SOURCES
+    src/platform/dynamic_library_win.cc
     src/platform/file_win.cc
     src/platform/virtual_memory_win.cc)
 else()
   list(APPEND FBMP_SOURCES
+    src/platform/dynamic_library_posix.cc
     src/platform/file_posix.cc
     src/platform/virtual_memory_posix.cc)
 endif()
+
+# Parsers compiled in from other folders (FBMP_EXTRA_PARSERS). Writes the
+# two lists src/parsers/builtin_list.cc includes.
+include(cmake/ExtraParsers.cmake)
+fbmp_collect_extra_parsers()
 
 # Compiled once, reused by the static and the shared library.
 add_library(fbmp_objects OBJECT ${FBMP_SOURCES})
 target_include_directories(fbmp_objects PRIVATE
   ${PROJECT_SOURCE_DIR}/include
   ${PROJECT_SOURCE_DIR}
+  ${FBMP_GENERATED_DIR}
   ${FBMP_LIBDEFLATE_DIR}
   ${FBMP_SIMDJSON_DIR})
 target_compile_definitions(fbmp_objects PRIVATE
@@ -96,7 +110,7 @@ function(fbmp_add_library name kind)
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>)
-  target_link_libraries(${name} PUBLIC Threads::Threads)
+  target_link_libraries(${name} PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
   if(FBMP_PCRE2_FOUND)
     target_link_libraries(${name} PUBLIC ${FBMP_PCRE2_LIBRARY})
   endif()
@@ -121,11 +135,39 @@ if(FBMP_BUILD_SHARED)
   add_library(fbmp::fbmp_shared ALIAS fbmp_shared)
 endif()
 
+# The plugin SDK: headers only (fbmp/plugin.h, fbmp/plugin_sdk.h and what
+# they include). A parser plugin uses this and links to nothing from fbmp.
+add_library(fbmp_plugin_sdk INTERFACE)
+target_include_directories(fbmp_plugin_sdk INTERFACE
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_compile_features(fbmp_plugin_sdk INTERFACE cxx_std_20)
+set_target_properties(fbmp_plugin_sdk PROPERTIES EXPORT_NAME plugin_sdk)
+add_library(fbmp::plugin_sdk ALIAS fbmp_plugin_sdk)
+
 # ---------------------------------------------------------------------------
-# Install layout: include/fbmp/*.h, lib/, bin/.
+# Install layout: include/fbmp/*.h, lib/, bin/, and the CMake package
+# (find_package(fbmp) gives fbmp::plugin_sdk).
 # ---------------------------------------------------------------------------
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 install(DIRECTORY include/fbmp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(TARGETS fbmp_plugin_sdk EXPORT fbmpTargets)
+install(EXPORT fbmpTargets NAMESPACE fbmp::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/fbmp)
+file(WRITE "${PROJECT_BINARY_DIR}/fbmpConfig.cmake"
+  "include(\"\${CMAKE_CURRENT_LIST_DIR}/fbmpTargets.cmake\")\n")
+write_basic_package_version_file("${PROJECT_BINARY_DIR}/fbmpConfigVersion.cmake"
+  COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)
+install(FILES
+  "${PROJECT_BINARY_DIR}/fbmpConfig.cmake"
+  "${PROJECT_BINARY_DIR}/fbmpConfigVersion.cmake"
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/fbmp)
+install(DIRECTORY examples/plugin_colon
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/fbmp/examples)
+install(DIRECTORY examples/csharp
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/fbmp/examples
+  PATTERN "bin" EXCLUDE PATTERN "obj" EXCLUDE)
 install(TARGETS fbmp ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 if(FBMP_BUILD_SHARED)
   install(TARGETS fbmp_shared
@@ -169,8 +211,6 @@ if(FBMP_BUILD_FBME_BRIDGE AND EXISTS "${FBMP_FBME_DIR}/CMakeLists.txt"
   add_subdirectory(examples)
 endif()
 
-# Formatting and lint (Google style). fbme defines the same targets when
-# it is part of the build; then its targets are used.
-if(NOT TARGET format AND NOT TARGET lint AND NOT TARGET format-check)
-  include(cmake/StyleTargets.cmake)
-endif()
+# Formatting and lint (Google style). The shared targets format,
+# format-check and lint also run fbme's checks when fbme is in the build.
+include(cmake/StyleTargets.cmake)

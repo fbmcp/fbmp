@@ -865,7 +865,7 @@ spec.parser = pattern->get();   // the parser must outlive the Session
 
 ### 3.8 Your own parser
 
-[quickstart.md, section 8](quickstart.md#8-your-own-parser) shows how to write one. Its settings arrive in the factory, and you read them with `ConfigValue`:
+[writing-parsers.md](writing-parsers.md) shows the three ways to add one: in your own code, compiled into fbmp, or as a plugin file. [quickstart.md, section 8](quickstart.md#8-your-own-parser) has a short example. Its settings arrive in the factory, and you read them with `ConfigValue`:
 
 ```cpp
 FBMP_REGISTER_PARSER("my", [](const ParserConfig& c)
@@ -876,6 +876,17 @@ FBMP_REGISTER_PARSER("my", [](const ParserConfig& c)
 
 spec.parser_name = "my";
 spec.parser_config = {{"separator", ";"}};
+```
+
+A plugin parser gets the same pairs as a `fbmp::plugin::Config` (`config.Get("separator", "|")`).
+
+Each session looks names up in `Registry::Global()`, unless `spec.registry` points to another registry:
+
+```cpp
+fbmp::Registry mine(fbmp::Registry::Builtins::kExclude);   // starts empty
+mine.LoadPlugin("plugins/fbmp_colon.so");
+spec.registry = &mine;
+spec.parser_name = "colon";
 ```
 
 ---
@@ -1253,6 +1264,7 @@ Set them with `-D` when you run CMake, or use a preset.
 | `FBMP_PGO_PROFILE` | `build/…/fbmp.profdata` | The profile file for `FBMP_PGO=use`. |
 | `FBMP_BUILD_FBME_BRIDGE` | on if fbme is found | Build the fbme examples. |
 | `FBMP_FBME_DIR` | `../fbme` | Where fbme's sources are. |
+| `FBMP_EXTRA_PARSERS` | empty | Folders of parsers to compile into the library, each with a `parser.cmake` ([writing-parsers.md](writing-parsers.md#b-compiled-into-fbmp)). Example: `parsers/contrib/example_kv`. |
 
 ```sh
 cmake --preset release -DFBMP_WITH_PCRE2=ON -DFBMP_BUILD_SHARED=OFF

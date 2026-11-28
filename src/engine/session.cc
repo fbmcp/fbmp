@@ -15,8 +15,9 @@
 #include <mutex>
 
 #include "cmake/libdeflate_prefix.h"  // Before libdeflate.h.
-#include "fbmp/parsers.h"
 #include "libdeflate.h"
+
+#include "fbmp/parsers.h"
 #include "src/engine/engine.h"
 #include "src/platform/cpu.h"
 
@@ -428,7 +429,8 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
           in.kind() == Input::Kind::kCompressed ||
           in.kind() == Input::Kind::kDecoded ||
           (in.kind() == Input::Kind::kRanges && in.ranges().size() > 1);
-      if (holds && end > next && owned + in.size() > s.ctx->limits.window_bytes) {
+      if (holds && end > next &&
+          owned + in.size() > s.ctx->limits.window_bytes) {
         break;
       }
       if (holds) owned += in.size();
@@ -554,9 +556,7 @@ Context::~Context() = default;
 
 int Context::threads() const { return impl_->pool.parallelism(); }
 
-uint64_t Context::memory_budget() const {
-  return impl_->limits.memory_budget;
-}
+uint64_t Context::memory_budget() const { return impl_->limits.memory_budget; }
 
 int Context::max_cpu_percent() const { return impl_->limits.max_cpu_percent; }
 
@@ -581,7 +581,8 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
   } else {
     if (spec.parser_name.empty()) return Status(StatusCode::kInvalidArgument);
     Result<std::unique_ptr<Parser>> p =
-        Registry::Global().Create(spec.parser_name, spec.parser_config);
+        (spec.registry != nullptr ? *spec.registry : Registry::Global())
+            .Create(spec.parser_name, spec.parser_config);
     if (!p.ok()) return p.status();
     impl->owned_parser = std::move(*p);
     impl->parser = impl->owned_parser.get();

@@ -87,8 +87,9 @@ TEST(SimdTest, SingleLiteralMatchesReference) {
             const size_t at = rng() % (hay.size() - needle.size());
             for (size_t k = 0; k < needle.size(); ++k) {
               char c = needle[k];
-              if (ci && rng() % 2 == 0 && c >= 'a' && c <= 'z')
+              if (ci && rng() % 2 == 0 && c >= 'a' && c <= 'z') {
                 c = static_cast<char>(c - 32);
+              }
               hay[at + k] = c;
             }
           }

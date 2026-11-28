@@ -1,6 +1,8 @@
 // UTF-8 and UTF-16 inputs: detection, conversion to UTF-8, and the same
 // records for every input kind and stream piece size.
 
+#include "src/core/encoding.h"
+
 #include <gtest/gtest.h>
 
 #include <random>
@@ -10,7 +12,6 @@
 
 #include "fbmp/fbmp.h"
 #include "fbmp/fbmp_c.h"
-#include "src/core/encoding.h"
 
 namespace fbmp {
 namespace {
@@ -80,15 +81,15 @@ TEST(EncodingTest, DetectsBomsAndBomlessUtf16) {
   EXPECT_EQ(DetectEncoding("\xEF\xBB\xBFx", Encoding::kAuto).bom, 3u);
   EXPECT_EQ(DetectEncoding("\xFF\xFEx\0", Encoding::kAuto).encoding,
             Encoding::kUtf16Le);
-  EXPECT_EQ(DetectEncoding(std::string("\xFE\xFF\0x", 4), Encoding::kAuto)
-                .encoding,
-            Encoding::kUtf16Be);
-  EXPECT_EQ(DetectEncoding(ToUtf16("hello world\n", false), Encoding::kAuto)
-                .encoding,
-            Encoding::kUtf16Le);
-  EXPECT_EQ(DetectEncoding(ToUtf16("hello world\n", true), Encoding::kAuto)
-                .encoding,
-            Encoding::kUtf16Be);
+  EXPECT_EQ(
+      DetectEncoding(std::string("\xFE\xFF\0x", 4), Encoding::kAuto).encoding,
+      Encoding::kUtf16Be);
+  EXPECT_EQ(
+      DetectEncoding(ToUtf16("hello world\n", false), Encoding::kAuto).encoding,
+      Encoding::kUtf16Le);
+  EXPECT_EQ(
+      DetectEncoding(ToUtf16("hello world\n", true), Encoding::kAuto).encoding,
+      Encoding::kUtf16Be);
   EXPECT_EQ(DetectEncoding(ToUtf16("hello", true), Encoding::kAuto).bom, 0u);
   EXPECT_EQ(DetectEncoding("hello world\n", Encoding::kAuto).encoding,
             Encoding::kUtf8);
@@ -107,8 +108,7 @@ TEST(EncodingTest, ConvertsUtf16ToUtf8) {
   }
   // Unpaired surrogates and a lone last byte become U+FFFD.
   const std::string bad_le("\x00\xD8x\x00\x00\xDCy", 7);
-  EXPECT_EQ(Decode(bad_le, false),
-            "\xEF\xBF\xBDx\xEF\xBF\xBD\xEF\xBF\xBD");
+  EXPECT_EQ(Decode(bad_le, false), "\xEF\xBF\xBDx\xEF\xBF\xBD\xEF\xBF\xBD");
   const std::string cut_pair("\x3D\xD8", 2);
   EXPECT_EQ(Decode(cut_pair, false), "\xEF\xBF\xBD");
 }
@@ -176,7 +176,8 @@ TEST(EncodingTest, Utf16FilesAcrossThreadsAndSlices) {
   const std::string log = test::MakePatternLog(20000, 3);
   Context one(ContextOptions{1});
   SessionSpec base = PatternSpec();
-  base.filter = Filter::Contains("timeout") || Filter::AttrEquals("level", "WARN");
+  base.filter =
+      Filter::Contains("timeout") || Filter::AttrEquals("level", "WARN");
   const std::string expected = Dump(ParseMemory(one, base, log));
   ASSERT_FALSE(expected.empty());
   test::TempDir dir;
@@ -212,8 +213,7 @@ TEST(EncodingTest, StreamPiecesMatchOneBuffer) {
   Result<Session> s = Session::Create(ctx, PatternSpec());
   ASSERT_TRUE(s.ok());
   const std::string log = test::MakePatternLog(300, 3) + kText;
-  const std::string expected =
-      Dump(s->Parse(Input::Memory("mem", Bytes(log))));
+  const std::string expected = Dump(s->Parse(Input::Memory("mem", Bytes(log))));
   std::mt19937 rng(42);
   for (bool be : {false, true}) {
     for (bool with_bom : {false, true}) {
@@ -225,9 +225,9 @@ TEST(EncodingTest, StreamPiecesMatchOneBuffer) {
         size_t at = 0;
         while (at < data.size()) {
           const size_t n = std::min(data.size() - at, 1 + rng() % max_piece);
-          st.Feed(ByteView(reinterpret_cast<const uint8_t*>(data.data() + at),
-                           n),
-                  at, at + n == data.size());
+          st.Feed(
+              ByteView(reinterpret_cast<const uint8_t*>(data.data() + at), n),
+              at, at + n == data.size());
           at += n;
         }
         const Results r = st.Finish();
@@ -242,6 +242,39 @@ TEST(EncodingTest, StreamPiecesMatchOneBuffer) {
   const std::string tiny = "\xFF\xFE" + ToUtf16("x\n", false);
   st.Feed(Bytes(tiny), 0, true);
   EXPECT_EQ(st.Finish().inputs()[0].status.code(), StatusCode::kOk);
+}
+
+// Only the first BOM is one. A U+FEFF right after it is text, kept by a
+// whole input and by a stream alike (a stream used to drop it: after
+// UTF-16 became UTF-8, it looked like a UTF-8 BOM). Found by the fuzzer.
+TEST(EncodingTest, SecondBomIsTextInStreamsToo) {
+  Context ctx(ContextOptions{1});
+  SessionSpec spec;
+  spec.parser_name = "lines";
+  Result<Session> s = Session::Create(ctx, spec);
+  ASSERT_TRUE(s.ok());
+  const std::string inputs[] = {
+      "\xFE\xFF" + ToUtf16("\xEF\xBB\xBFx\ny\n", true),
+      "\xFF\xFE" + ToUtf16("\xEF\xBB\xBFx\ny\n", false),
+      "\xEF\xBB\xBF\xEF\xBB\xBFx\ny\n",  // UTF-8, two BOMs.
+      "\xEF\xBB\xBFx\ny\n",
+  };
+  for (const std::string& data : inputs) {
+    const Results whole = s->Parse(Input::Memory("mem", Bytes(data)));
+    ASSERT_EQ(whole.size(), 2u);
+    for (size_t piece : {size_t{1}, size_t{2}, size_t{5}, data.size()}) {
+      Stream st = s->OpenStream();
+      for (size_t at = 0; at < data.size(); at += piece) {
+        const size_t n = std::min(piece, data.size() - at);
+        st.Feed(ByteView(reinterpret_cast<const uint8_t*>(data.data() + at), n),
+                at, at + n == data.size());
+      }
+      EXPECT_EQ(Dump(st.Finish()), Dump(whole)) << "piece " << piece;
+    }
+  }
+  // The U+FEFF after a UTF-16 BOM stays in the record.
+  const Results r = s->Parse(Input::Memory("mem", Bytes(inputs[0])));
+  EXPECT_EQ(r.at(0).raw(), "\xEF\xBB\xBFx");
 }
 
 TEST(EncodingTest, CApiEncodingOption) {

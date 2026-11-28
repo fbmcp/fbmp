@@ -74,8 +74,7 @@ struct ContextLimits {
 };
 
 // Pure, so tests can pass any CPU and RAM size.
-ContextLimits ResolveContext(const ContextOptions& options,
-                             const CpuInfo& cpu);
+ContextLimits ResolveContext(const ContextOptions& options, const CpuInfo& cpu);
 
 // Context internals.
 struct ContextCore {
@@ -193,7 +192,7 @@ class SinkCore {
   KeyEntry keys_[kMaxKeys];
   size_t key_count_ = 0;
   size_t key_mark_ = 0;  // key_count_ at Begin().
-  size_t row_ = 0;  // Records committed to batch_.
+  size_t row_ = 0;       // Records committed to batch_.
 };
 
 // An input's bytes, ready to parse.

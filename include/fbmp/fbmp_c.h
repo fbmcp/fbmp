@@ -27,6 +27,8 @@
 #include <stdint.h>
 
 #include "fbmp/export.h"
+#include "fbmp/plugin.h"
+#include "fbmp/types_c.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,23 +40,6 @@ typedef struct fbmp_session fbmp_session;
 typedef struct fbmp_results fbmp_results;
 typedef struct fbmp_stream fbmp_stream;
 
-/* Same values as fbmp::StatusCode. */
-typedef enum fbmp_status {
-  FBMP_OK = 0,
-  FBMP_INVALID_ARGUMENT,
-  FBMP_NOT_FOUND,
-  FBMP_OUT_OF_MEMORY,
-  FBMP_IO,
-  FBMP_TRUNCATED,
-  FBMP_CORRUPT,
-  FBMP_CHECKSUM_MISMATCH,
-  FBMP_UNSUPPORTED,
-  FBMP_LIMIT_EXCEEDED,
-  FBMP_CANCELLED,
-  FBMP_ABORTED,
-  FBMP_DECODER_FAILED
-} fbmp_status;
-
 /* Same values as fbmp::Action. */
 typedef enum fbmp_action {
   FBMP_CONTINUE = 0,
@@ -62,11 +47,6 @@ typedef enum fbmp_action {
   FBMP_STOP_GROUP,
   FBMP_STOP_ALL
 } fbmp_action;
-
-typedef struct fbmp_str {
-  const char* data;
-  size_t size;
-} fbmp_str;
 
 typedef struct fbmp_record {
   int64_t timestamp_ns;
@@ -127,8 +107,7 @@ FBMP_API fbmp_filter* fbmp_filter_time_range(int64_t from_ns, int64_t to_ns);
 FBMP_API fbmp_filter* fbmp_filter_none(void);
 /* text_op: 0 contains, 1 equals, 2 prefix, 3 exists. On the raw record. */
 FBMP_API fbmp_filter* fbmp_filter_text(int text_op, const char* value,
-                                       size_t value_size,
-                                       int case_insensitive);
+                                       size_t value_size, int case_insensitive);
 /* The same on the value of the attribute `key` ("" if it is missing). */
 FBMP_API fbmp_filter* fbmp_filter_attribute(const char* key, int text_op,
                                             const char* value,
@@ -151,6 +130,41 @@ FBMP_API fbmp_status fbmp_session_create(
     size_t config_pairs, const fbmp_filter* filter, const fbmp_options* options,
     fbmp_session** out);
 FBMP_API void fbmp_session_destroy(fbmp_session* s);
+
+/* Parsers. These change the global registry that fbmp_session_create()
+ * looks names up in.
+ *
+ * Adds a parser type written against fbmp/plugin.h from this process (C,
+ * C#, Python, ...). The vtable is copied. On success fbmp owns `user` and
+ * calls vtable->release(user) when the type is gone. */
+FBMP_API fbmp_status fbmp_register_parser(const char* name,
+                                          const fbmp_parser_vtable* vtable,
+                                          void* user);
+/* The host functions a plugin gets in fbmp_plugin_init(), for parsers
+ * registered from this process that want them (fbmp::plugin::ParseTime
+ * of fbmp/plugin_sdk.h: set fbmp::plugin::HostSlot() to this first).
+ * Its register_parser is not used here. */
+FBMP_API const fbmp_host_api* fbmp_plugin_host(void);
+/* Removes a parser type; sessions already made keep working. */
+FBMP_API fbmp_status fbmp_unregister_parser(const char* name);
+/* 1 if a parser type of that name is registered, else 0. */
+FBMP_API int fbmp_parser_exists(const char* name);
+
+/* Plugin files (.dll / .dylib / .so, see fbmp/plugin.h). */
+typedef struct fbmp_plugin fbmp_plugin;
+/* Loads one plugin file (UTF-8 path) and registers its parsers, all or
+ * nothing. */
+FBMP_API fbmp_status fbmp_plugin_load(const char* path, fbmp_plugin** out);
+/* Loads every "fbmp_*" plugin file in a folder, all or nothing. One handle
+ * covers them all. */
+FBMP_API fbmp_status fbmp_plugin_load_dir(const char* dir, fbmp_plugin** out);
+/* The parser names the plugin added. index < count; else NULL. */
+FBMP_API size_t fbmp_plugin_parser_count(const fbmp_plugin* p);
+FBMP_API const char* fbmp_plugin_parser_name(const fbmp_plugin* p,
+                                             size_t index);
+/* Removes the plugin's parsers and frees the handle. The file stays loaded
+ * while sessions made from its parsers live. */
+FBMP_API void fbmp_plugin_unload(fbmp_plugin* p);
 
 /* Parsing. Each call returns results to destroy, also on errors. */
 FBMP_API fbmp_results* fbmp_session_parse_file(const fbmp_session* s,
@@ -199,8 +213,7 @@ FBMP_API uint64_t fbmp_results_input_matched(const fbmp_results* r,
                                              size_t input);
 /* Per-input counters. Each returns 0 for a bad index. */
 /* Bytes of the input (before UTF-16 is turned into UTF-8). */
-FBMP_API uint64_t fbmp_results_input_bytes(const fbmp_results* r,
-                                           size_t input);
+FBMP_API uint64_t fbmp_results_input_bytes(const fbmp_results* r, size_t input);
 /* Records the parser read, matched or not. */
 FBMP_API uint64_t fbmp_results_input_seen(const fbmp_results* r, size_t input);
 /* Records the parser could not read. */

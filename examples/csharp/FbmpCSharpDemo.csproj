@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A log parser written in C#, registered into fbmp through the C plugin
+       ABI (fbmp/plugin.h), and used through the C API (fbmp/fbmp_c.h).
+         FBMP_LIBRARY=/path/to/libfbmp.dylib dotnet run -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

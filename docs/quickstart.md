@@ -253,6 +253,8 @@ fbmp does not depend on fbme. [`examples/fbme_bridge.h`](../examples/fbme_bridge
 
 ## 8. Your own parser
 
+This section shows a parser in your own C++ code. To compile a parser into the fbmp library, or to ship it as a plugin file next to a released fbmp, see [writing-parsers.md](writing-parsers.md).
+
 ```cpp
 #include "fbmp/parser.h"
 #include "fbmp/text_util.h"
@@ -290,6 +292,7 @@ How the contract works:
 - For full control, derive from `fbmp::Parser` and implement `ParseBlock()`. The CSV parser does this. `BeginInput()` (for headers) and `NewThreadState()` (for scratch objects) are optional.
 - A parser must be immutable after it is built, because one instance serves all threads.
 - `fbmp/text_util.h` has the fast helpers: `ParseTime`, `ParseUint64`.
+- In a static library, `FBMP_REGISTER_PARSER` can be dropped by the linker. Call `Registry::Global().Register(...)` from `main()` instead.
 
 ## 9. C API
 

@@ -4,7 +4,8 @@
 // a Session compiles it once and then reuses it for every input.
 //
 //   using fbmp::Filter;
-//   Filter f = Filter::AttrEquals("level", "error", fbmp::Case::kInsensitive) &&
+//   Filter f = Filter::AttrEquals("level", "error", fbmp::Case::kInsensitive)
+//   &&
 //              (Filter::Contains("timeout") || Filter::Contains("refused")) &&
 //              !Filter::AttrEquals("app", "healthcheck");
 //

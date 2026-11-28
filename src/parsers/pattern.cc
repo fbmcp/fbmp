@@ -2,9 +2,9 @@
 //   "%{ts:iso8601} [%{level}] %{thread} %{logger}: %{msg}"
 //
 // %{ts} is the timestamp; every other named field is an attribute with
-// that name as its key. The template is compiled once into a short list of steps: match a
-// literal, skip spaces, read a timestamp, read a field up to the next
-// literal. There is no backtracking: each step runs once per line.
+// that name as its key. The template is compiled once into a short list of
+// steps: match a literal, skip spaces, read a timestamp, read a field up to the
+// next literal. There is no backtracking: each step runs once per line.
 
 #include <cstring>
 #include <string>
@@ -91,8 +91,9 @@ class PatternParser final : public LineParser<PatternParser> {
                          s.time, year == 0 ? 1970 : year, &t)) {
             return false;
           }
-          if (sink != nullptr && sink->wants_time())
+          if (sink != nullptr && sink->wants_time()) {
             sink->SetTime(t.ns, t.flags);
+          }
           p += t.consumed;
           break;
         }
@@ -125,24 +126,25 @@ class PatternParser final : public LineParser<PatternParser> {
 };
 
 bool TimeFormatFromName(std::string_view n, TimeFormat* out) {
-  if (n.empty() || n == "auto")
+  if (n.empty() || n == "auto") {
     *out = TimeFormat::kAuto;
-  else if (n == "iso8601" || n == "rfc3339")
+  } else if (n == "iso8601" || n == "rfc3339") {
     *out = TimeFormat::kIso8601;
-  else if (n == "rfc3164" || n == "syslog")
+  } else if (n == "rfc3164" || n == "syslog") {
     *out = TimeFormat::kRfc3164;
-  else if (n == "clf")
+  } else if (n == "clf") {
     *out = TimeFormat::kClf;
-  else if (n == "epoch")
+  } else if (n == "epoch") {
     *out = TimeFormat::kEpochSeconds;
-  else if (n == "epoch_ms")
+  } else if (n == "epoch_ms") {
     *out = TimeFormat::kEpochMillis;
-  else if (n == "epoch_us")
+  } else if (n == "epoch_us") {
     *out = TimeFormat::kEpochMicros;
-  else if (n == "epoch_ns")
+  } else if (n == "epoch_ns") {
     *out = TimeFormat::kEpochNanos;
-  else
+  } else {
     return false;
+  }
   return true;
 }
 
@@ -165,8 +167,9 @@ Result<std::unique_ptr<Parser>> PatternParser::Create(const PatternOptions& o) {
   for (size_t i = 0; i < t.size();) {
     if (t.compare(i, 2, "%{") == 0) {
       const size_t close = t.find('}', i + 2);
-      if (close == std::string::npos)
+      if (close == std::string::npos) {
         return Status(StatusCode::kInvalidArgument);
+      }
       flush_lit();
       std::string_view body(t.data() + i + 2, close - i - 2);
       std::string_view type;

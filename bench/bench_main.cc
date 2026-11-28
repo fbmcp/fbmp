@@ -41,10 +41,11 @@ double Best(int runs, const std::function<void()>& fn) {
   return best;
 }
 
-const char* kWords[] = {"connection", "user",    "disk",   "request",
-                        "cache",      "session", "upload", "worker",
-                        "queue",      "retry",   "socket", "handler"};
-const char* kLevels[] = {"INFO", "INFO", "INFO", "DEBUG", "WARN", "ERROR"};
+const char* const kWords[] = {"connection", "user",    "disk",   "request",
+                              "cache",      "session", "upload", "worker",
+                              "queue",      "retry",   "socket", "handler"};
+const char* const kLevels[] = {"INFO",  "INFO", "INFO",
+                               "DEBUG", "WARN", "ERROR"};
 
 std::string Message(std::mt19937& rng, uint64_t i) {
   std::string m;
@@ -227,7 +228,8 @@ int main(int argc, char** argv) {
     fbmp::SessionSpec framing = Spec("lines");
     framing.fields = 0;
     framing.filter = !fbmp::Filter::Exists(fbmp::FieldRef::Raw());
-    Print(RunParse(*ctx, "lines: frame + build, keep none", framing, paths[0], bytes));
+    Print(RunParse(*ctx, "lines: frame + build, keep none", framing, paths[0],
+                   bytes));
 
     fbmp::SessionSpec selective = Spec("pattern");
     selective.filter = fbmp::Filter::Contains("deadlock");

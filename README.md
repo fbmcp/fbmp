@@ -7,7 +7,7 @@ fbmp is a fast bare metal parser for log files. It is a C++20 library (with a C 
 - **Parsers:** `lines`, `pattern` (grok-like templates, multi-line stack traces), `jsonl`, `syslog` (RFC 5424 and 3164), `logfmt`, `csv` (TSV too, with `delimiter=tab`).
 - **Inputs:** plain files and folders, bytes in memory, byte ranges in an archive, deflate-compressed ranges, a caller's decoder, and streams fed piece by piece. Together these cover every output mode of [fbme](../fbme).
 - **Encodings:** UTF-8 and UTF-16 (LE/BE), detected from the BOM or the bytes. UTF-16 is turned into UTF-8 before parsing. See [Text encodings](docs/quickstart.md#text-encodings-utf-8-and-utf-16).
-- **Your own format:** implement `fbmp::Parser` (or the `LineParser<T>` helper) and register it by name.
+- **Your own format:** write a parser with the `LineParser<T>` helper, in three ways: in your own C++ code, compiled into the fbmp library from a folder of its own (`FBMP_EXTRA_PARSERS`), or as a plugin file (`.dll` / `.dylib` / `.so`) loaded next to a released fbmp. Plugins use a stable C ABI, so any compiler or language can build them. A parser can also be written in C# (or another language) and registered from a running application ([example](examples/csharp)). See [docs/writing-parsers.md](docs/writing-parsers.md).
 - **Limits:** a CPU limit (`max_cpu_percent`) and a RAM-aware memory budget on the `Context`. See [CPU and memory limits](docs/quickstart.md#cpu-and-memory-limits).
 
 The Windows code paths (file mapping, AVX2 kernels) have not been compiled or run yet.
@@ -75,6 +75,7 @@ Other presets: `debug`, `asan`, `tsan`, `fuzz`, `pgo-gen` / `pgo-use`.
 ## Docs
 
 - [docs/quickstart.md](docs/quickstart.md): parsers and their settings, filters, every input kind, streams, callbacks, using fbmp with fbme, writing your own parser, the C API.
+- [docs/writing-parsers.md](docs/writing-parsers.md): your own parser, in your code, compiled into fbmp, or as a plugin file.
 - [docs/configuration.md](docs/configuration.md): what a parsed record looks like, and a worked example for every setting (log file → config → records returned) for each parser, filters, inputs, streams and the C API.
 - [docs/architecture.md](docs/architecture.md): how fbmp works inside, and which tricks were taken from which library.
 

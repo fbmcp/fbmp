@@ -147,8 +147,7 @@ void RecordSink::AddAttributeOwned(std::string_view key, bool copy_key,
 }
 
 void RecordSink::AddAttributeFixedKey(std::string_view key,
-                                      std::string_view value,
-                                      bool copy_value) {
+                                      std::string_view value, bool copy_value) {
   const Span k = core_->FixedKey(key);
   const Span v = copy_value ? Own(value) : Ref(value);
   attrs_->push_back(Attribute{k, v});
@@ -266,7 +265,9 @@ Span SinkCore::FixedKey(std::string_view key) {
     if (e.data == key.data() && e.size == key.size()) return e.span;
   }
   const Span span = Own(key);
-  if (key_count_ < kMaxKeys) keys_[key_count_++] = {key.data(), key.size(), span};
+  if (key_count_ < kMaxKeys) {
+    keys_[key_count_++] = {key.data(), key.size(), span};
+  }
   return span;
 }
 
