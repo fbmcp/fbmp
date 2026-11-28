@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/core/encoding.h"
 
 #include <algorithm>

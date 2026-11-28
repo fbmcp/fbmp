@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/engine/regex.h"
 
 #if defined(FBMP_WITH_PCRE2)

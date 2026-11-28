@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "logfmt": key=value pairs separated by spaces.
 //
 //   ts=2024-05-01T12:30:45Z level=warn msg="disk almost full" free=1.2GB

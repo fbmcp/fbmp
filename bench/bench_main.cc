@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // fbmp benchmark harness.
 //
 // Generates synthetic logs per format (fixed seed), then measures:

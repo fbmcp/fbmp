@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // DynamicLibrary on POSIX: dlopen / dlsym.
 
 #include <dlfcn.h>

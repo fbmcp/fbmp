@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The parser contract: how to add a log format to fbmp.
 //
 // A Parser turns blocks of input bytes into records. The engine does the

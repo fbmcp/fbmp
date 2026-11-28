@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The parsers compiled into the library, for the registry (config by name).
 
 #ifndef FBMP_SRC_PARSERS_BUILTIN_H_

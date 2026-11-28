@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Parsers compiled into the library from folders outside src/parsers/.
 #
 # Each folder in FBMP_EXTRA_PARSERS holds a parser.cmake that calls

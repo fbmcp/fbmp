@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // End to end: logs inside ZIP and CAB archives, extracted by fbme in every
 // output mode and parsed by fbmp, must give the same records as parsing the
 // original files.

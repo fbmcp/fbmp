@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Names of enums and the version string.
 
 #include "fbmp/fbmp.h"

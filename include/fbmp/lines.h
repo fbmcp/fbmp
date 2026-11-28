@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Fast line and record framing, usable by parser authors.
 //
 // Lines are found 64 bytes at a time: one SIMD compare turns a 64-byte

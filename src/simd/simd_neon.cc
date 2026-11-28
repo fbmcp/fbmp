@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // ARM64 NEON kernels. NEON is part of the ARM64 baseline, so no runtime
 // check is needed beyond the architecture.
 

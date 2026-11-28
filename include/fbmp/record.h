@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The unified record: one shape for every log format.
 //
 // A record has one slot, the timestamp, because ordering and time ranges

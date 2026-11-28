@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // libFuzzer target: the SIMD literal search against a naive search, and
 // the regex literal extractor (must never return text the pattern does not
 // need: checked loosely by running it, crash-only).

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Loading shared libraries (.dll / .dylib / .so) at run time.
 
 #ifndef FBMP_SRC_PLATFORM_DYNAMIC_LIBRARY_H_

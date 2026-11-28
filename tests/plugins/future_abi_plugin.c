@@ -1,3 +1,5 @@
+/* Author: Ioannis Brant-Ioannidis */
+
 /* A test plugin that says it was built for a future plugin ABI: the host
  * must refuse it before calling fbmp_plugin_init. */
 

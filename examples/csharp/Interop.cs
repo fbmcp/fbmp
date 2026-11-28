@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // C# declarations of fbmp's C API (fbmp/fbmp_c.h) and of the parser plugin
 // ABI (fbmp/plugin.h). Every struct here is blittable and has the same
 // layout as its C struct, so it is passed by pointer with no marshalling.

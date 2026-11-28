@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Vendored libdeflate (MIT), decompression and CRC-32 only. It keeps its own
 # C style and is excluded from formatting and lint. See
 # third_party/libdeflate/VENDORED.txt.

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // libFuzzer target: every built-in parser, and the example plugin parser
 // through the C plugin ABI (registered in this process), on arbitrary bytes.
 // Checks that nothing crashes, that every span resolves inside its batch, and

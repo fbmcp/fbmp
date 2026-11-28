@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 # Configuration guide
 
 This page shows how to configure fbmp, with one worked example per setting.

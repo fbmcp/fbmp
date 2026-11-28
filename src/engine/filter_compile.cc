@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/engine/filter_compile.h"
 
 #include <algorithm>

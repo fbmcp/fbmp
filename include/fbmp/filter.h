@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Filters: which records come back.
 //
 // A filter is a tree of predicates joined with &&, || and !. Build it once;

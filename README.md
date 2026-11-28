@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 # fbmp
 
 fbmp is a fast bare metal parser for log files. It is a C++20 library (with a C API) that reads logs of any format and returns every record in one unified shape. On the way, it filters with predicates that you combine.

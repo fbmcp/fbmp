@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // x86-64 AVX2 kernels, used only when the CPU has AVX2 (checked at
 // runtime). The functions carry a target attribute, so the rest of the
 // library stays baseline x86-64.

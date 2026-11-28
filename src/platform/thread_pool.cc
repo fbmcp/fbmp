@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/platform/thread_pool.h"
 
 #include <algorithm>

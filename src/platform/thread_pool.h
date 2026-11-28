@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // A fixed thread pool with "caller runs" batches.
 //
 // One pool lives in each Context and is shared by every request. A batch is

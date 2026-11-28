@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Error reporting for fbmp. The library never throws: every operation that
 // can fail returns a Status or a Result<T>.
 

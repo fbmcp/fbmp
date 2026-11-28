@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Compiler and linker flags shared by all fbmp targets.
 
 set(FBMP_SANITIZE "" CACHE STRING "Sanitizer build: '', 'address' or 'thread'")

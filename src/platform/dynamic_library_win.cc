@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // DynamicLibrary on Windows: LoadLibraryExW / GetProcAddress.
 
 #define WIN32_LEAN_AND_MEAN

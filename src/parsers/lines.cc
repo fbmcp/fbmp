@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The "lines" parser: every line is a record.
 
 #include "fbmp/parsers.h"

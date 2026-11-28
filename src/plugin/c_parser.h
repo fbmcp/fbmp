@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Adapts parser types written against the C ABI (fbmp/plugin.h) to the C++
 // Parser contract, so the engine treats them like any other parser.
 

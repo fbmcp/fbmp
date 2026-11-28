@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include <windows.h>
 
 #include <algorithm>

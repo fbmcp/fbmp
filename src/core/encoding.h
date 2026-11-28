@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Text encodings: detects UTF-8 and UTF-16 inputs, and turns UTF-16 into
 // the UTF-8 that every parser reads.
 

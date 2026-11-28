@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Engine behaviour: determinism, prefilter equivalence, limits, callbacks.
 
 #include <gtest/gtest.h>

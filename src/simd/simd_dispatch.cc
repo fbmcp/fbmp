@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include <algorithm>
 #include <bit>
 #include <cstring>

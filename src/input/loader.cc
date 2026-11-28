@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Turns an Input into bytes in memory: a memory map, a read buffer, a
 // gathered or decoded buffer, or the caller's own bytes.
 

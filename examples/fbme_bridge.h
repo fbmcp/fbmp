@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // fbme -> fbmp bridge: feeds every fbme output mode into fbmp.
 //
 // fbmp and fbme do not depend on each other. This header is the glue an

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // An example parser plugin: built on its own and loaded into fbmp at run
 // time (Registry::LoadPlugin, fbmp_plugin_load). It uses only
 // fbmp/plugin_sdk.h and links to nothing from fbmp.

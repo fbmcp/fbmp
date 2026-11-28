@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Regular expressions for Filter::Regex, backed by PCRE2 with JIT when the
 // build has FBMP_WITH_PCRE2. Without it, Compile() returns kUnsupported.
 

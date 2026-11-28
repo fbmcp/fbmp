@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Filter builders.
 
 #include "fbmp/filter.h"

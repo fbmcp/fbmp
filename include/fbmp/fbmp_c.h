@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 /* fbmp C API: a thin layer over the C++ API for C, C#, Python and others.
  *
  *   fbmp_context* ctx = fbmp_context_create(0);

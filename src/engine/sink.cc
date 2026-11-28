@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // SinkCore and RecordSink: building record batches.
 
 #include <algorithm>

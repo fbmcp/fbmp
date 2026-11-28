@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- A log parser written in C#, registered into fbmp through the C plugin
        ABI (fbmp/plugin.h), and used through the C API (fbmp/fbmp_c.h).

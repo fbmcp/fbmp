@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Context, Session and the parallel parse of a list of inputs.
 //
 // A Parse() call runs in windows of inputs:

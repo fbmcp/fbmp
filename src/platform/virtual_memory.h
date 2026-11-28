@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Reserve address space first, back it with memory later. This lets the
 // arena grow without ever moving, and the OS hands out committed pages
 // already zeroed, so we never zero-fill large buffers ourselves.

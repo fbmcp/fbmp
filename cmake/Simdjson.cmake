@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Vendored simdjson (Apache-2.0), the single-header amalgamation, for the
 # JSONL parser. Built without exceptions, like the rest of fbmp.
 

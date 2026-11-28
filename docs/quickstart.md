@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 # Quickstart
 
 This page shows how to use fbmp: the parsers, filters, inputs, streams and callbacks, how to use fbmp with fbme, how to write your own parser, and the C API.

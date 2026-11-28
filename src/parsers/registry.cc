@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The parser registry: names to parser providers.
 
 #include <map>

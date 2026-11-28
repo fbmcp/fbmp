@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The list of parsers compiled into the library.
 //
 // An explicit list, not self-registering static objects: a linker drops

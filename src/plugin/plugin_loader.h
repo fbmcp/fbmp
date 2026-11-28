@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The host function table given to plugins.
 
 #ifndef FBMP_SRC_PLUGIN_PLUGIN_LOADER_H_

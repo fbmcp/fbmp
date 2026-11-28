@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # libFuzzer targets. On macOS they need Homebrew LLVM for the runtime (see
 # cmake/FbmpFlags.cmake):
 #   cmake --preset fuzz && cmake --build --preset fuzz

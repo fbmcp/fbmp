@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The built-in parsers, for clients that build them directly instead of by
 // name. The same settings are available by name through ParserConfig keys
 // (listed with each option).

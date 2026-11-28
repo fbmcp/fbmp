@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "pattern": lines described by a template such as
 //   "%{ts:iso8601} [%{level}] %{thread} %{logger}: %{msg}"
 //

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The C# counterpart of fbmp/plugin_sdk.h: derive from LineParser, write
 // ParseRecord() for one line, and register the class with
 // ParserRegistration.Register<T>(name). fbmp then calls the parser from its

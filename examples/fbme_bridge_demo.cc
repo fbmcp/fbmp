@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Parses the log files inside an archive with fbme + fbmp.
 //
 //   fbme_bridge_demo <archive> <zip|cab|zip-cab|cab-zip>

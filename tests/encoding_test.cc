@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // UTF-8 and UTF-16 inputs: detection, conversion to UTF-8, and the same
 // records for every input kind and stream piece size.
 

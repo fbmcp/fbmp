@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // The C API over the C++ API.
 
 #include "fbmp/fbmp_c.h"

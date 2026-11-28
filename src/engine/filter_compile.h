@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Compiled filters.
 //
 // Compiling does four things once per Session:

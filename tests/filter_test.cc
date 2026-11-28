@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Filter compilation (NNF, literals, time range) and evaluation.
 
 #include <gtest/gtest.h>

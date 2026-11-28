@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Finds the timestamp key ("ts", "time", ...) among a record's keys. Used
 // by the JSONL, logfmt and CSV parsers: the key that matches fills the
 // timestamp, every other key becomes an attribute. Lookup is a small hash

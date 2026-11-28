@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 /* The parser plugin ABI: a stable C interface for parsers that are built
  * apart from fbmp.
  *

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 /* C types shared by the C API (fbmp_c.h) and the plugin ABI (plugin.h).
  * Plain C with no dependency on the library, so a plugin can include it
  * without linking to fbmp. */

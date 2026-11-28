@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Read-only access to archive files: positioned reads and memory maps.
 //
 // Plain positioned reads (pread / ReadFile) are the default because they

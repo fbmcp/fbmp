@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // CParser: a Parser whose work is done by C callbacks (fbmp/plugin.h).
 
 #include "src/plugin/c_parser.h"

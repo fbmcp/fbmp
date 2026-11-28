@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Adding a parser: the extension contract end to end.
 
 #include <gtest/gtest.h>

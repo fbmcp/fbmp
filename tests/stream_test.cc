@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Streams: pieces of any size give the same records as one buffer.
 
 #include <gtest/gtest.h>

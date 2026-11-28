@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 # Architecture
 
 This page explains how fbmp works inside, and which techniques it takes from other high-speed libraries.

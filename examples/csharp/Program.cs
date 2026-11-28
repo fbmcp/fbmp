@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Demo: a "semicolon key=value" log parser written in C#, used by fbmp.
 //
 //   2024-05-01T12:00:00Z;level=warn;msg=disk full

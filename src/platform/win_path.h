@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // UTF-8 paths to the UTF-16 form the Windows file API needs.
 
 #ifndef FBMP_SRC_PLATFORM_WIN_PATH_H_

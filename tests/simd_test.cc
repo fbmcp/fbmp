@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Differential tests: every SIMD kernel against a plain reference, on
 // random and adversarial buffers (block edges, case variants, overlaps).
 

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/platform/cpu.h"
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Profile-guided optimisation: build with FBMP_PGO=generate, run
 # the benchmark harness as the training workload, then build again with
 # FBMP_PGO=use. The presets do this in three commands:

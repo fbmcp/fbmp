@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // One test group per built-in parser, through the public Session API.
 
 #include "fbmp/parsers.h"

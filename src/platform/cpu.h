@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // CPU features and core counts, detected once per process.
 
 #ifndef FBMP_SRC_PLATFORM_CPU_H_

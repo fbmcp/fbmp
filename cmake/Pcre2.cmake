@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Optional PCRE2 (BSD) for Filter::Regex, found on the system:
 #   macOS: brew install pcre2     Linux: apt install libpcre2-dev
 #   Windows: vcpkg install pcre2

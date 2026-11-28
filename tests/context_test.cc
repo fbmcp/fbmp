@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Context limits: thread count from the CPU limit, the RAM-aware memory
 // budget, the window size and the default max_input_bytes it gives.
 

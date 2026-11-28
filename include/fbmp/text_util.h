@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Fast text helpers shared by the built-in parsers and open to parser
 // authors: timestamps and numbers.
 

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Engine internals shared by the session, stream and loader code.
 
 #ifndef FBMP_SRC_ENGINE_ENGINE_H_

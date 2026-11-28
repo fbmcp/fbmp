@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Loading parser plugins: Registry::LoadPlugin(), LoadPluginDir() and
 // UnloadPlugin(), and the host functions a plugin gets (fbmp/plugin.h).
 

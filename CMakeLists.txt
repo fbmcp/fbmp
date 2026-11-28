@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 cmake_minimum_required(VERSION 3.24)
 
 project(fbmp

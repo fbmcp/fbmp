@@ -1,3 +1,5 @@
+<!-- Author: Ioannis Brant-Ioannidis -->
+
 # Writing your own parser
 
 fbmp has six built-in parsers. When your logs have another format, you write a parser for it. This page shows the ways to add one, and how to choose.

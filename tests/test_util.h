@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Helpers shared by the tests.
 
 #ifndef FBMP_TESTS_TEST_UTIL_H_

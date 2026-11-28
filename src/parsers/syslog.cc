@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "syslog": RFC 5424 and RFC 3164 (BSD) messages, detected per line.
 //
 //   <34>1 2003-10-11T22:14:15.003Z host app 1234 ID47 [x@1 k="v"] message

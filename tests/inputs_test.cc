@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Every kind of input gives the same records for the same bytes.
 
 #include <gtest/gtest.h>

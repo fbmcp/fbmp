@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Style, the test suite in release and under both sanitizers on macOS, the
 # Windows builds, and a short fuzz run that keeps its corpus between runs.
 #

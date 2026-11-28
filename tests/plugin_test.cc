@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Parser plugins: loading plugin files, the C ABI adapter, and parsers
 // compiled in with FBMP_EXTRA_PARSERS.
 

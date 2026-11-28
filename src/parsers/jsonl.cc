@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "jsonl": one JSON object per line, read with simdjson On-Demand.
 //
 // On-Demand parses only what is touched: keys are compared in their raw

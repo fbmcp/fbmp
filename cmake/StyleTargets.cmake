@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # Style targets for fbmp's own files (vendored code is excluded):
 #   fbmp-format, fbmp-format-check, fbmp-lint
 # and the shared names format, format-check and lint, which run them. When

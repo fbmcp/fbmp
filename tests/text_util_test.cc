@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "fbmp/text_util.h"
 
 #include <gtest/gtest.h>

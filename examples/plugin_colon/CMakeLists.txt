@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # A parser plugin built on its own, against an installed fbmp:
 #
 #   cmake -S examples/plugin_colon -B build/plugin -DCMAKE_PREFIX_PATH=<fbmp install>

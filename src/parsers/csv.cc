@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "csv": delimited records, read 64 bytes at a time (simdcsv's method).
 //
 // For each 64-byte block, three SIMD compares give bit masks of quotes,

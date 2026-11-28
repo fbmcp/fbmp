@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Stream: an input that arrives in pieces (fbme's chunked callbacks).
 //
 // Incoming bytes are appended to a buffer. After each piece, every record

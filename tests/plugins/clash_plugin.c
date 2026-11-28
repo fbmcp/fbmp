@@ -1,3 +1,5 @@
+/* Author: Ioannis Brant-Ioannidis */
+
 /* A test plugin in plain C that registers "clash_other" and then "colon",
  * a name the colon plugin already took: loading it must add nothing. */
 

@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // SIMD kernels with runtime dispatch (ggml-cpu style).
 //
 // Each kernel has a scalar version and one per instruction set. The best

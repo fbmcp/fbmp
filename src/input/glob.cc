@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/input/glob.h"
 
 #include <cstddef>

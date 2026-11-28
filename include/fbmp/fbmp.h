@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // fbmp: fast bare metal parser for log files.
 //
 // Public C++ API. A client creates one Context, builds a Session (a parser,

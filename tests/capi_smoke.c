@@ -1,3 +1,5 @@
+/* Author: Ioannis Brant-Ioannidis */
+
 /* The C API compiles as C and works end to end. */
 
 #include <string.h>

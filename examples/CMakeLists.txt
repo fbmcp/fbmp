@@ -1,3 +1,5 @@
+# Author: Ioannis Brant-Ioannidis
+
 # fbme bridge: a demo program and an end-to-end test. Built only when the
 # fbme sources are found (FBMP_FBME_DIR); fbmp itself never needs fbme.
 

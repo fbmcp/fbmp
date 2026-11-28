@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/platform/cpu_governor.h"
 
 #include <algorithm>

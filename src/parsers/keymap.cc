@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 #include "src/parsers/keymap.h"
 
 namespace fbmp::internal {

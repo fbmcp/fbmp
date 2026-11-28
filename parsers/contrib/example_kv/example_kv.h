@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // "example_kv": an example of a parser compiled into fbmp from outside
 // src/parsers/ (CMake option FBMP_EXTRA_PARSERS).
 //

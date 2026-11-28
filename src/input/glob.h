@@ -1,3 +1,5 @@
+// Author: Ioannis Brant-Ioannidis
+
 // Glob matching for file names and relative paths.
 //
 // Supported: '*' (any run of characters), '?' (one character), '[abc]',
