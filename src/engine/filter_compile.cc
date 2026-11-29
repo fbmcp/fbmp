@@ -108,7 +108,9 @@ Status ToNnf(const Filter::Node& n, bool negate, Tmp* out) {
 bool FieldLiteralSafe(std::string_view lit, const ParserCaps& caps) {
   if (!caps.raw_field_text) return false;
   for (char c : lit) {
-    if (c == '"' || c == '\\' || c == '\n' || c == '\r') return false;
+    if (c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t') {
+      return false;
+    }
   }
   return true;
 }

@@ -132,6 +132,7 @@ struct Stream::Impl {
     if (n == 0) return;
     const char* b = data();
     core.Start(b, buf_offset, nullptr, info, 0, &consumer, &counters, nullptr);
+    uint64_t nl = UINT64_MAX;
     Block block;
     block.begin = b;
     block.end = b + n;
@@ -140,9 +141,14 @@ struct Stream::Impl {
     block.spec = &session->spec;
     block.thread_state = thread_state.get();
     block.input_state = input_state.get();
+    block.newlines_out = session->opts.line_numbers ? &nl : nullptr;
     session->parser->ParseBlock(block, core.sink());
-    line +=
-        session->ctx->count_byte(reinterpret_cast<const uint8_t*>(b), n, '\n');
+    if (session->opts.line_numbers) {
+      line += nl != UINT64_MAX
+                  ? nl
+                  : session->ctx->count_byte(
+                        reinterpret_cast<const uint8_t*>(b), n, '\n');
+    }
     start += n;
     buf_offset += n;
     scanned = std::max(scanned, start);

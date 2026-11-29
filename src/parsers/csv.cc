@@ -37,6 +37,58 @@ inline uint64_t PrefixXor(uint64_t x) {
   return x;
 }
 
+// Loads each 16-byte chunk of a 64-byte block once and produces all three
+// structural bitmasks (quote, delimiter, newline) in registers.
+FBMP_INLINE void CsvMasks64(const uint8_t* p, uint8_t quote, uint8_t delim,
+                            uint64_t* q_out, uint64_t* d_out,
+                            uint64_t* nl_out) {
+#if defined(FBMP_LINES_NEON)
+  const uint8x16_t vq = vdupq_n_u8(quote);
+  const uint8x16_t vd = vdupq_n_u8(delim);
+  const uint8x16_t vn = vdupq_n_u8('\n');
+  const uint8x16_t bits = {1, 2, 4, 8, 16, 32, 64, 128,
+                           1, 2, 4, 8, 16, 32, 64, 128};
+  const uint8x16_t b0 = vld1q_u8(p);
+  const uint8x16_t b1 = vld1q_u8(p + 16);
+  const uint8x16_t b2 = vld1q_u8(p + 32);
+  const uint8x16_t b3 = vld1q_u8(p + 48);
+  auto pack = [&](uint8x16_t needle) -> uint64_t {
+    uint8x16_t s0 = vpaddq_u8(vandq_u8(vceqq_u8(b0, needle), bits),
+                              vandq_u8(vceqq_u8(b1, needle), bits));
+    uint8x16_t s1 = vpaddq_u8(vandq_u8(vceqq_u8(b2, needle), bits),
+                              vandq_u8(vceqq_u8(b3, needle), bits));
+    s0 = vpaddq_u8(s0, s1);
+    s0 = vpaddq_u8(s0, s0);
+    return vgetq_lane_u64(vreinterpretq_u64_u8(s0), 0);
+  };
+  *q_out = pack(vq);
+  *d_out = pack(vd);
+  *nl_out = pack(vn);
+#elif defined(FBMP_LINES_SSE2)
+  const __m128i vq = _mm_set1_epi8(static_cast<char>(quote));
+  const __m128i vd = _mm_set1_epi8(static_cast<char>(delim));
+  const __m128i vn = _mm_set1_epi8('\n');
+  const __m128i b0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+  const __m128i b1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16));
+  const __m128i b2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 32));
+  const __m128i b3 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 48));
+  auto pack = [&](__m128i needle) -> uint64_t {
+    uint64_t m0 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b0, needle)));
+    uint64_t m1 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b1, needle)));
+    uint64_t m2 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b2, needle)));
+    uint64_t m3 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b3, needle)));
+    return m0 | (m1 << 16) | (m2 << 32) | (m3 << 48);
+  };
+  *q_out = pack(vq);
+  *d_out = pack(vd);
+  *nl_out = pack(vn);
+#else
+  *q_out = lines_detail::EqMask64(p, quote);
+  *d_out = lines_detail::EqMask64(p, delim);
+  *nl_out = lines_detail::EqMask64(p, '\n');
+#endif
+}
+
 struct Column {
   Slot slot = Slot::kNone;
   std::string name;  // Attribute key for kNone.
@@ -89,6 +141,9 @@ class CsvParser final : public Parser {
   ParserCaps caps() const override {
     ParserCaps c;
     c.splittable = !o_.quoted_newlines;
+    // FieldLiteralSafe() blocks '"' for doubled-quote unescaping, not custom
+    // quote characters.
+    c.raw_field_text = o_.quote == '"';
     return c;
   }
 
@@ -184,9 +239,11 @@ class CsvParser final : public Parser {
         blk = tmp;
         valid = ~uint64_t{0} >> (64 - left);
       }
-      const uint64_t q = lines_detail::EqMask64(blk, quote) & valid;
-      const uint64_t d = lines_detail::EqMask64(blk, delim) & valid;
-      const uint64_t nl = lines_detail::EqMask64(blk, '\n') & valid;
+      uint64_t q = 0, d = 0, nl = 0;
+      CsvMasks64(blk, quote, delim, &q, &d, &nl);
+      q &= valid;
+      d &= valid;
+      nl &= valid;
       uint64_t inside = PrefixXor(q) ^ inside_carry;
       // With quoted newlines, a newline inside quotes is data (it still
       // counts as a line). Without, every newline ends the record and the
@@ -219,6 +276,9 @@ class CsvParser final : public Parser {
       inside_carry = static_cast<uint64_t>(static_cast<int64_t>(inside) >> 63);
     }
     if (record_begin < n) end_record(n);
+    if (b.newlines_out != nullptr && !sink.stopped()) {
+      *b.newlines_out = line - b.first_line;
+    }
   }
 
  private:
@@ -254,6 +314,13 @@ class CsvParser final : public Parser {
 
   void PutField(const CsvInputState* st, size_t index, const char* fb,
                 const char* fe, const Block& b, RecordSink& sink) const {
+    const Column* col = st != nullptr && index < st->columns.size()
+                            ? &st->columns[index]
+                            : nullptr;
+    const Slot slot = col != nullptr ? col->slot : Slot::kNone;
+    if (slot == Slot::kTime ? !sink.wants_time() : !sink.wants_attributes()) {
+      return;
+    }
     std::string_view v(fb, static_cast<size_t>(fe - fb));
     bool owned = false;
     std::string unq;
@@ -262,6 +329,7 @@ class CsvParser final : public Parser {
       if (!v.empty() && v.back() == o_.quote) v.remove_suffix(1);
       const char dq[2] = {o_.quote, o_.quote};
       if (v.find(std::string_view(dq, 2)) != std::string_view::npos) {
+        unq.reserve(v.size());
         for (size_t i = 0; i < v.size(); ++i) {
           unq.push_back(v[i]);
           if (v[i] == o_.quote && i + 1 < v.size() && v[i + 1] == o_.quote) ++i;
@@ -270,30 +338,18 @@ class CsvParser final : public Parser {
       }
     }
     const std::string_view value = owned ? std::string_view(unq) : v;
-    const Column* col = st != nullptr && index < st->columns.size()
-                            ? &st->columns[index]
-                            : nullptr;
-    const Slot slot = col != nullptr ? col->slot : Slot::kNone;
-    switch (slot) {
-      case Slot::kTime: {
-        ParsedTime t;
-        if (sink.wants_time() &&
-            ParseTime(value, o_.time_format, b.spec->default_year, &t)) {
-          sink.SetTime(t.ns, t.flags);
-        }
-        return;
+    if (slot == Slot::kTime) {
+      ParsedTime t;
+      if (ParseTime(value, o_.time_format, b.spec->default_year, &t)) {
+        sink.SetTime(t.ns, t.flags);
       }
-      case Slot::kNone: {
-        if (!sink.wants_attributes()) return;
-        if (col != nullptr) {
-          sink.AddAttributeFixedKey(col->name, value, owned);
-        } else {
-          // A column the header did not have: a key made per record.
-          sink.AddAttributeOwned("c" + std::to_string(index), true, value,
-                                 owned);
-        }
-        return;
-      }
+      return;
+    }
+    if (col != nullptr) {
+      sink.AddAttributeFixedKey(col->name, value, owned);
+    } else {
+      // A column the header did not have: a key made per record.
+      sink.AddAttributeOwned("c" + std::to_string(index), true, value, owned);
     }
   }
 

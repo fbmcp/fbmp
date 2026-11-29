@@ -27,7 +27,9 @@ using internal::Slot;
 
 struct JsonThreadState final : ParserState {
   od::parser parser;
-  std::string scratch;  // A copy of a line with padding, near buffer ends.
+  std::string scratch;   // A copy of a line with padding, near buffer ends.
+  std::string unesc_val; // Reusable unescape buffer for string values.
+  std::string unesc_key; // Reusable unescape buffer for string keys.
 };
 
 void AppendUtf8(uint32_t cp, std::string* out) {
@@ -67,37 +69,37 @@ bool Hex4(std::string_view s, size_t i, uint32_t* out) {
   return true;
 }
 
-// Decodes the inside of a JSON string (without quotes).
-std::string JsonUnescape(std::string_view s) {
-  std::string out;
-  out.reserve(s.size());
+// Decodes the inside of a JSON string (without quotes) into `*out`.
+void JsonUnescape(std::string_view s, std::string* out) {
+  out->clear();
+  out->reserve(s.size());
   for (size_t i = 0; i < s.size(); ++i) {
     const char c = s[i];
     if (c != '\\' || i + 1 >= s.size()) {
-      out.push_back(c);
+      out->push_back(c);
       continue;
     }
     const char e = s[++i];
     switch (e) {
       case 'n':
-        out.push_back('\n');
+        out->push_back('\n');
         break;
       case 't':
-        out.push_back('\t');
+        out->push_back('\t');
         break;
       case 'r':
-        out.push_back('\r');
+        out->push_back('\r');
         break;
       case 'b':
-        out.push_back('\b');
+        out->push_back('\b');
         break;
       case 'f':
-        out.push_back('\f');
+        out->push_back('\f');
         break;
       case 'u': {
         uint32_t cp = 0;
         if (!Hex4(s, i + 1, &cp)) {
-          out.push_back('u');
+          out->push_back('u');
           break;
         }
         i += 4;
@@ -109,15 +111,14 @@ std::string JsonUnescape(std::string_view s) {
             i += 6;
           }
         }
-        AppendUtf8(cp, &out);
+        AppendUtf8(cp, out);
         break;
       }
       default:
-        out.push_back(e);
+        out->push_back(e);
         break;  // '"', '\\', '/'.
     }
   }
-  return out;
 }
 
 std::string_view TrimRight(std::string_view v) {
@@ -188,7 +189,7 @@ class JsonlParser final : public LineParser<JsonlParser> {
       std::string_view raw;
       if (value.raw_json().get(raw)) return Parsed::kMalformed;
       raw = back(TrimRight(raw));
-      if (!Put(slot, key, type, raw, b, sink)) return Parsed::kMalformed;
+      if (!Put(slot, key, type, raw, ts, b, sink)) return Parsed::kMalformed;
     }
     if (doc.at_end() == false) return Parsed::kMalformed;
     return Parsed::kOk;
@@ -206,37 +207,41 @@ class JsonlParser final : public LineParser<JsonlParser> {
   }
 
   static bool Put(Slot slot, std::string_view key, od::json_type type,
-                  std::string_view raw, const Block& b, RecordSink& sink) {
+                  std::string_view raw, JsonThreadState* ts, const Block& b,
+                  RecordSink& sink) {
     // String content without quotes, decoded if it has escapes.
     std::string_view text = raw;
     bool owned = false;
-    std::string decoded;
     if (type == od::json_type::string) {
       if (raw.size() < 2) return false;
       text = raw.substr(1, raw.size() - 2);
-      if (text.find('\\') != std::string_view::npos) {
-        decoded = JsonUnescape(text);
+      if (std::memchr(text.data(), '\\', text.size()) != nullptr) {
+        JsonUnescape(text, &ts->unesc_val);
+        text = ts->unesc_val;
         owned = true;
       }
     }
-    const std::string_view value = owned ? std::string_view(decoded) : text;
     switch (slot) {
       case Slot::kTime: {
         ParsedTime t;
         const TimeFormat f = type == od::json_type::number
                                  ? TimeFormat::kEpochAuto
                                  : TimeFormat::kAuto;
-        if (ParseTime(value, f, b.spec->default_year, &t)) {
+        if (ParseTime(text, f, b.spec->default_year, &t)) {
           sink.SetTime(t.ns, t.flags);
         }
         return true;
       }
       case Slot::kNone: {
-        const bool key_escaped = key.find('\\') != std::string_view::npos;
+        const bool key_escaped =
+            std::memchr(key.data(), '\\', key.size()) != nullptr;
         if (key_escaped) {
-          sink.AddAttributeOwned(JsonUnescape(key), true, value, owned);
+          JsonUnescape(key, &ts->unesc_key);
+          sink.AddAttributeOwned(ts->unesc_key, true, text, owned);
+        } else if (owned) {
+          sink.AddAttributeOwned(key, false, text, true);
         } else {
-          sink.AddAttributeOwned(key, false, value, owned);
+          sink.AddAttribute(key, text);
         }
         return true;
       }

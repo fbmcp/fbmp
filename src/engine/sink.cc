@@ -171,15 +171,29 @@ void RecordSink::Discard() { core_->Pop(); }
 
 namespace fbmp::internal {
 
-SinkCore::SinkCore(const SessionCore* session, bool copy_strings)
-    : session_(session), copy_(copy_strings), sink_(this) {
+SinkCore::SinkCore(const SessionCore* session, bool copy_strings,
+                   BatchPool* pool)
+    : session_(session),
+      pool_(pool),
+      copy_(copy_strings),
+      has_filter_(!session->filter.match_all()),
+      line_numbers_(session->opts.line_numbers),
+      sink_(this) {
   sink_.spec_ = &session->spec;
   NewBatch();
 }
 
 void SinkCore::NewBatch() {
-  batch_ = RecordBatch();
+  if (pool_ == nullptr || !pool_->Take(&batch_)) {
+    batch_ = RecordBatch();
+  }
   BatchAccess::ResizeRows(batch_, RecordBatch::kCapacity);
+  if (attr_hint_ != 0 && BatchAccess::attrs(batch_).capacity() < attr_hint_) {
+    BatchAccess::attrs(batch_).reserve(attr_hint_);
+  }
+  if (heap_hint_ != 0 && BatchAccess::heap(batch_).capacity() < heap_hint_) {
+    BatchAccess::heap(batch_).reserve(heap_hint_);
+  }
   BatchAccess::SetSource(batch_, base_, keep_, info_, input_index_);
   row_ = 0;
   key_count_ = 0;
@@ -193,6 +207,11 @@ void SinkCore::Bind() {
   sink_.tf_ = BatchAccess::tf(batch_).data();
   sink_.attrs_ = &BatchAccess::attrs(batch_);
   sink_.attr_count_ = BatchAccess::attr_count(batch_).data();
+  flags_ = BatchAccess::flags(batch_).data();
+  raw_ = BatchAccess::raw(batch_).data();
+  offset_ = BatchAccess::offset(batch_).data();
+  line_ = BatchAccess::line(batch_).data();
+  attr_begin_ = BatchAccess::attr_begin(batch_).data();
 }
 
 void SinkCore::Start(const char* base, uint64_t base_offset,
@@ -220,6 +239,14 @@ void SinkCore::Start(const char* base, uint64_t base_offset,
 
 void SinkCore::Flush() {
   if (row_ == 0) return;
+  const size_t attrs = BatchAccess::attrs(batch_).size();
+  const size_t heap = BatchAccess::heap(batch_).size();
+  if (attrs > attr_hint_) {
+    attr_hint_ = std::min(attrs + attrs / 8, size_t{1} << 20);
+  }
+  if (heap > heap_hint_) {
+    heap_hint_ = std::min(heap + heap / 8, size_t{4} << 20);
+  }
   BatchAccess::ResizeRows(batch_, row_);
   BatchAccess::SetSource(batch_, copy_ ? nullptr : base_,
                          copy_ ? nullptr : keep_, info_, input_index_);
@@ -229,27 +256,36 @@ void SinkCore::Flush() {
 }
 
 void SinkCore::Begin(std::string_view raw, uint64_t line) {
-  // Keep owned text addressable with 31-bit offsets.
-  if (BatchAccess::heap(batch_).size() > (size_t{1} << 30)) Flush();
+  // Keep both owned text and unowned offsets addressable in 31 bits.
+  size_t rel = static_cast<size_t>(raw.data() - base_);
+  if (rel + raw.size() > (size_t{1} << 30) ||
+      BatchAccess::heap(batch_).size() > (size_t{1} << 30)) [[unlikely]] {
+    const bool need_rebase = rel + raw.size() > (size_t{1} << 30);
+    Flush();
+    if (need_rebase) {
+      base_offset_ += rel;
+      base_ = raw.data();
+      sink_.base_ = base_;
+      BatchAccess::SetSource(batch_, base_, keep_, info_, input_index_);
+      rel = 0;
+    }
+  }
   const size_t r = row_;
   heap_mark_ = BatchAccess::heap(batch_).size();
-  attr_mark_ = BatchAccess::attrs(batch_).size();
+  attr_mark_ = sink_.attrs_->size();
   key_mark_ = key_count_;
   sink_.ts_[r] = 0;
   sink_.tf_[r] = kTimeNone;
-  BatchAccess::flags(batch_)[r] = kRecordNone;
-  BatchAccess::raw(batch_)[r] = Span{static_cast<uint32_t>(raw.data() - base_),
-                                     static_cast<uint32_t>(raw.size())};
-  BatchAccess::offset(batch_)[r] =
-      base_offset_ + static_cast<uint64_t>(raw.data() - base_);
-  BatchAccess::line(batch_)[r] = session_->opts.line_numbers ? line : 0;
-  BatchAccess::attr_begin(batch_)[r] = static_cast<uint32_t>(attr_mark_);
+  flags_[r] = kRecordNone;
+  raw_[r] =
+      Span{static_cast<uint32_t>(rel), static_cast<uint32_t>(raw.size())};
+  offset_[r] = base_offset_ + rel;
+  line_[r] = line_numbers_ ? line : 0;
+  attr_begin_[r] = static_cast<uint32_t>(attr_mark_);
   sink_.attr_count_[r] = 0;
 }
 
-void SinkCore::MarkTruncated() {
-  BatchAccess::flags(batch_)[row_] |= kRecordTruncated;
-}
+void SinkCore::MarkTruncated() { flags_[row_] |= kRecordTruncated; }
 
 void SinkCore::Pop() {
   // The open row is simply not counted; drop what it appended.
@@ -311,26 +347,26 @@ void SinkCore::Rebase(size_t row) {
 void SinkCore::Commit(bool malformed) {
   const size_t row = row_;
   ++counters_->seen;
-  if (malformed) {
+  if (malformed) [[unlikely]] {
     ++counters_->malformed;
     if (!session_->opts.keep_malformed) {
       Pop();
       return;
     }
     // Keep only the position and the raw text.
-    BatchAccess::flags(batch_)[row] |= kRecordMalformed;
-    BatchAccess::tf(batch_)[row] = kTimeNone;
+    flags_[row] |= kRecordMalformed;
+    sink_.tf_[row] = kTimeNone;
     Pop();  // Drops the attributes and owned text the parser had added.
-    BatchAccess::attr_count(batch_)[row] = 0;
+    sink_.attr_count_[row] = 0;
   }
-  if (!bypass_filter_ && !session_->filter.Matches(batch_, row)) {
+  if (has_filter_ && !bypass_filter_ && !session_->filter.Matches(batch_, row)) {
     Pop();
     return;
   }
   ++counters_->matched;
   if (copy_) Rebase(row);
   sink_.row_ = ++row_;
-  if (row_ == RecordBatch::kCapacity) Flush();
+  if (row_ == RecordBatch::kCapacity) [[unlikely]] Flush();
 }
 
 }  // namespace fbmp::internal

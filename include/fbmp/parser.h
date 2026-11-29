@@ -105,6 +105,10 @@ struct Block {
   const ParseSpec* spec = nullptr;
   ParserState* thread_state = nullptr;
   ParserState* input_state = nullptr;
+  // Optional: if non-null and the parser walks the whole block without
+  // stopping early, it may store the number of '\n' bytes in [begin, end)
+  // here so the engine can skip a second pass to count lines.
+  uint64_t* newlines_out = nullptr;
   // Line numbers given to RecordSink::Begin() are counted from first_line;
   // the engine turns them into line numbers in the input.
   std::string_view text() const {
@@ -258,7 +262,7 @@ class LineParser : public Parser {
   void ParseBlock(const Block& block, RecordSink& sink) const final {
     const Impl& self = static_cast<const Impl&>(*this);
     const bool multiline = block.spec->multiline && self.caps().multiline;
-    ForEachRecord(
+    const uint64_t lines = ForEachRecord(
         block.begin, block.end, block.first_line, multiline,
         block.spec->max_record_bytes,
         [&self](std::string_view line) { return self.IsStart(line); },
@@ -281,6 +285,11 @@ class LineParser : public Parser {
           }
           return !sink.stopped();
         });
+    if (block.newlines_out != nullptr && !sink.stopped()) {
+      const bool no_trailing_nl =
+          lines > 0 && block.end > block.begin && block.end[-1] != '\n';
+      *block.newlines_out = no_trailing_nl ? (lines - 1) : lines;
+    }
   }
 };
 

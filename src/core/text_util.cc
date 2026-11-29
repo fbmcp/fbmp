@@ -94,6 +94,24 @@ size_t Fraction(const char* p, const char* end, int64_t* ns) {
   if (p >= end || (*p != '.' && *p != ',')) return 0;
   const char* q = p + 1;
   if (q >= end || !IsDigit(*q)) return 0;
+  // Fast paths for the two most common log precisions: 3 digits (ms) and
+  // 6 digits (us). Avoids running the 8-digit SWAR check when only 3 or 6
+  // fractional digits are present.
+  if (end - q >= 3 && IsDigit(q[1]) && IsDigit(q[2])) {
+    const int64_t ms =
+        (q[0] - '0') * 100 + (q[1] - '0') * 10 + (q[2] - '0');
+    if (end - q == 3 || !IsDigit(q[3])) {
+      *ns += ms * 1'000'000;
+      return 4;
+    }
+    if (end - q >= 6 && IsDigit(q[3]) && IsDigit(q[4]) && IsDigit(q[5]) &&
+        (end - q == 6 || !IsDigit(q[6]))) {
+      const int64_t us =
+          (q[3] - '0') * 100 + (q[4] - '0') * 10 + (q[5] - '0');
+      *ns += (ms * 1000 + us) * 1'000;
+      return 7;
+    }
+  }
   int64_t frac = 0;
   int digits = 0;
   if (end - q >= 8) {
@@ -145,40 +163,72 @@ size_t Zone(const char* p, const char* end, int* offset_sec) {
   return used;
 }
 
-// Cache of the last date seen by this thread. Logs repeat the same date on
-// line after line, so the calendar math runs about once a day of log.
-struct DateMemo {
-  char key[10] = {};
+// Cache of the last ISO date and second seen by this thread. Consecutive log
+// lines almost always share the same date and often the same second.
+struct IsoMemo {
+  char sec_key[19] = {};
+  int64_t secs = 0;
+  int64_t days = 0;
+  bool sec_valid = false;
+  bool day_valid = false;
+};
+thread_local IsoMemo iso_memo;
+
+struct CivilMemo {
+  int year = 0;
+  int mo = 0;
+  int d = 0;
   int64_t days = 0;
   bool valid = false;
 };
-thread_local DateMemo date_memo;
+thread_local CivilMemo civil_memo;
+
+FBMP_ALWAYS_INLINE int64_t CachedDaysFromCivil(int y, int mo, int d) {
+  if (civil_memo.valid && civil_memo.year == y && civil_memo.mo == mo &&
+      civil_memo.d == d) {
+    return civil_memo.days;
+  }
+  const int64_t days =
+      DaysFromCivil(y, static_cast<unsigned>(mo), static_cast<unsigned>(d));
+  civil_memo = {y, mo, d, days, true};
+  return days;
+}
 
 bool ParseIso(const char* p, const char* end, ParsedTime* out) {
   // YYYY-MM-DD[T ]HH:MM:SS
   if (end - p < 19) return false;
-  int64_t days;
-  if (date_memo.valid && std::memcmp(date_memo.key, p, 10) == 0) {
-    days = date_memo.days;
+  int64_t base_secs;
+  if (iso_memo.sec_valid && std::memcmp(iso_memo.sec_key, p, 19) == 0) {
+    base_secs = iso_memo.secs;
   } else {
-    if (p[4] != '-' || p[7] != '-') return false;
-    const int y1 = Two(p);
-    const int y2 = Two(p + 2);
-    const int mo = Two(p + 5);
-    const int d = Two(p + 8);
-    if (y1 < 0 || y2 < 0 || !ValidDate(y1 * 100 + y2, mo, d)) return false;
-    days = DaysFromCivil(y1 * 100 + y2, static_cast<unsigned>(mo),
-                         static_cast<unsigned>(d));
-    std::memcpy(date_memo.key, p, 10);
-    date_memo.days = days;
-    date_memo.valid = true;
+    int64_t days;
+    if (iso_memo.day_valid && std::memcmp(iso_memo.sec_key, p, 10) == 0) {
+      days = iso_memo.days;
+    } else {
+      if (p[4] != '-' || p[7] != '-') return false;
+      const int y1 = Two(p);
+      const int y2 = Two(p + 2);
+      const int mo = Two(p + 5);
+      const int d = Two(p + 8);
+      if (y1 < 0 || y2 < 0 || !ValidDate(y1 * 100 + y2, mo, d)) return false;
+      days = DaysFromCivil(y1 * 100 + y2, static_cast<unsigned>(mo),
+                           static_cast<unsigned>(d));
+      std::memcpy(iso_memo.sec_key, p, 10);
+      iso_memo.days = days;
+      iso_memo.day_valid = true;
+      iso_memo.sec_valid = false;
+    }
+    if (p[10] != 'T' && p[10] != ' ' && p[10] != 't') return false;
+    if (p[13] != ':' || p[16] != ':') return false;
+    const int h = Two(p + 11);
+    const int mi = Two(p + 14);
+    const int s = Two(p + 17);
+    if (!ValidClock(h, mi, s)) return false;
+    base_secs = days * 86400 + h * 3600 + mi * 60 + s;
+    std::memcpy(iso_memo.sec_key + 10, p + 10, 9);
+    iso_memo.secs = base_secs;
+    iso_memo.sec_valid = true;
   }
-  if (p[10] != 'T' && p[10] != ' ' && p[10] != 't') return false;
-  if (p[13] != ':' || p[16] != ':') return false;
-  const int h = Two(p + 11);
-  const int mi = Two(p + 14);
-  const int s = Two(p + 17);
-  if (!ValidClock(h, mi, s)) return false;
   int64_t ns = 0;
   const char* q = p + 19;
   q += Fraction(q, end, &ns);
@@ -193,8 +243,7 @@ bool ParseIso(const char* p, const char* end, ParsedTime* out) {
   }
   if (z != 0) flags |= kTimeHasZone;
   q += z;
-  const int64_t secs = days * 86400 + h * 3600 + mi * 60 + s - offset;
-  out->ns = secs * kNsPerSec + ns;
+  out->ns = (base_secs - offset) * kNsPerSec + ns;
   out->flags = flags;
   out->consumed = static_cast<size_t>(q - p);
   return true;
@@ -221,8 +270,7 @@ bool ParseRfc3164(const char* p, const char* end, int year, ParsedTime* out) {
   int64_t ns = 0;
   const char* q = p + 15;
   q += Fraction(q, end, &ns);
-  const int64_t days =
-      DaysFromCivil(year, static_cast<unsigned>(mo), static_cast<unsigned>(d));
+  const int64_t days = CachedDaysFromCivil(year, mo, d);
   out->ns = (days * 86400 + h * 3600 + mi * 60 + s) * kNsPerSec + ns;
   out->flags = kTimeYearInferred;
   out->consumed = static_cast<size_t>(q - p);
@@ -256,8 +304,7 @@ bool ParseClf(const char* p, const char* end, ParsedTime* out) {
       flags |= kTimeHasZone;
     }
   }
-  const int64_t days = DaysFromCivil(y1 * 100 + y2, static_cast<unsigned>(mo),
-                                     static_cast<unsigned>(d));
+  const int64_t days = CachedDaysFromCivil(y1 * 100 + y2, mo, d);
   out->ns = (days * 86400 + h * 3600 + mi * 60 + s - offset) * kNsPerSec + ns;
   out->flags = flags;
   out->consumed = static_cast<size_t>(q - p);

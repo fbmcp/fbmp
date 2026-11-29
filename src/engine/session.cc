@@ -177,11 +177,18 @@ void MakeSlices(const SessionCore& s, uint32_t index, const LoadedInput& in,
   }
 }
 
-// Parses records of [b, e) with the slice's sink.
+// Parses records of [b, e) with the slice's sink. If `newlines_out` is
+// non-null, passes it to the parser so built-in parsers can report the
+// newline count in one pass (UINT64_MAX if the parser did not report it).
 void ParseRegion(const SessionCore& s, const LoadedInput& in,
                  ParserState* thread_state, const char* b, const char* e,
-                 uint64_t first_line, RecordSink& sink) {
-  if (b >= e) return;
+                 uint64_t first_line, RecordSink& sink,
+                 uint64_t* newlines_out = nullptr) {
+  if (b >= e) {
+    if (newlines_out != nullptr) *newlines_out = 0;
+    return;
+  }
+  if (newlines_out != nullptr) *newlines_out = UINT64_MAX;
   Block block;
   block.begin = b;
   block.end = e;
@@ -190,6 +197,7 @@ void ParseRegion(const SessionCore& s, const LoadedInput& in,
   block.spec = &s.spec;
   block.thread_state = thread_state;
   block.input_state = in.state.get();
+  block.newlines_out = newlines_out;
   s.parser->ParseBlock(block, sink);
 }
 
@@ -236,19 +244,27 @@ void PrefilterSlice(const SessionCore& s, const LoadedInput& in,
                     static_cast<size_t>(rs - pos), '\n');
     }
     out->counters.skipped_bytes += static_cast<size_t>(rs - pos);
-    ParseRegion(s, in, ts, rs, re, line, sink);
+    uint64_t reg_nl = UINT64_MAX;
+    ParseRegion(s, in, ts, rs, re, line, sink, lines ? &reg_nl : nullptr);
     if (lines) {
-      line += count(reinterpret_cast<const uint8_t*>(rs),
-                    static_cast<size_t>(re - rs), '\n');
+      line += reg_nl != UINT64_MAX
+                  ? reg_nl
+                  : count(reinterpret_cast<const uint8_t*>(rs),
+                          static_cast<size_t>(re - rs), '\n');
     }
     parsed += static_cast<size_t>(re - rs);
     pos = re;
     // Dense hits: the prefilter costs more than it saves. Parse the rest.
     if (++hits >= 64 && parsed > static_cast<size_t>(pos - slice.begin) / 3) {
-      ParseRegion(s, in, ts, pos, end, line, sink);
-      if (lines && !slice.last_of_input) {
-        line += count(reinterpret_cast<const uint8_t*>(pos),
-                      static_cast<size_t>(end - pos), '\n');
+      uint64_t tail_nl = UINT64_MAX;
+      const bool need_tail_nl = lines && !slice.last_of_input;
+      ParseRegion(s, in, ts, pos, end, line, sink,
+                  need_tail_nl ? &tail_nl : nullptr);
+      if (need_tail_nl) {
+        line += tail_nl != UINT64_MAX
+                    ? tail_nl
+                    : count(reinterpret_cast<const uint8_t*>(pos),
+                            static_cast<size_t>(end - pos), '\n');
       }
       pos = end;
       break;
@@ -272,26 +288,33 @@ bool ProbeTime(const SessionCore& s, const LoadedInput& in, ParserState* ts,
   return true;
 }
 
-// Delivers slice results in order.
+// Delivers slice results in order. Invokes on_batch without holding mu_ so
+// worker threads are never blocked by user callbacks.
 class Sequencer {
  public:
   Sequencer(const SessionCore& s, std::vector<InputResult>* inputs,
             std::vector<RecordBatch>* collect, std::atomic<bool>* stop,
-            size_t input_count)
+            BatchPool* pool, size_t input_count)
       : s_(s),
         inputs_(inputs),
         collect_(collect),
         stop_(stop),
+        pool_(pool),
         line_base_(input_count, 0),
-        input_stopped_(input_count, false),
+        input_stopped_(std::make_unique<std::atomic<bool>[]>(input_count)),
         started_(input_count, false),
-        cancelled_(input_count, false) {}
+        cancelled_(input_count, false) {
+    for (size_t i = 0; i < input_count; ++i) {
+      input_stopped_[i].store(false, std::memory_order_relaxed);
+    }
+  }
 
   void Reset(size_t slices) {
     std::lock_guard<std::mutex> lock(mu_);
     ready_.assign(slices, false);
     outs_ = nullptr;
     next_ = 0;
+    delivering_ = false;
   }
   void set_outputs(std::vector<SliceOut>* outs,
                    const std::vector<Slice>* slices) {
@@ -302,18 +325,22 @@ class Sequencer {
   // Lines before the first slice (a CSV header).
   void SetLineBase(size_t input, uint64_t lines) { line_base_[input] = lines; }
 
-  bool input_stopped(uint32_t input) {
-    std::lock_guard<std::mutex> lock(mu_);
-    return input_stopped_[input];
+  bool input_stopped(uint32_t input) const {
+    return input_stopped_[input].load(std::memory_order_relaxed);
   }
 
   void Done(size_t k) {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::unique_lock<std::mutex> lock(mu_);
     ready_[k] = true;
+    if (delivering_) return;
+    delivering_ = true;
     while (next_ < ready_.size() && ready_[next_]) {
-      Deliver(next_);
-      ++next_;
+      const size_t cur = next_++;
+      lock.unlock();
+      Deliver(cur);
+      lock.lock();
     }
+    delivering_ = false;
   }
 
   uint64_t delivered() const { return delivered_; }
@@ -336,7 +363,11 @@ class Sequencer {
     line_base_[slice.input] += out.newlines;
     const uint64_t limit = s_.opts.limits.max_records;
     for (RecordBatch& b : out.batches) {
-      if (input_stopped_[slice.input] || stop_->load()) break;
+      if (input_stopped_[slice.input].load(std::memory_order_relaxed) ||
+          stop_->load()) {
+        if (pool_ != nullptr) pool_->Put(std::move(b));
+        continue;
+      }
       if (s_.opts.line_numbers) BatchAccess::AddLineBase(b, base);
       if (limit != 0) {
         const uint64_t left = limit - delivered_;
@@ -345,13 +376,17 @@ class Sequencer {
           stop_->store(true);
         }
       }
-      if (b.empty()) continue;
+      if (b.empty()) {
+        if (pool_ != nullptr) pool_->Put(std::move(b));
+        continue;
+      }
       delivered_ += b.size();
       ir.records_matched += b.size();
       if (s_.opts.on_batch) {
         const Action a = s_.opts.on_batch(b);
+        if (pool_ != nullptr) pool_->Put(std::move(b));
         if (a == Action::kSkipRestOfInput) {
-          input_stopped_[slice.input] = true;
+          input_stopped_[slice.input].store(true, std::memory_order_relaxed);
         } else if (a == Action::kStopGroup || a == Action::kStopAll) {
           stop_->store(true);
         }
@@ -367,11 +402,13 @@ class Sequencer {
   std::vector<InputResult>* inputs_;
   std::vector<RecordBatch>* collect_;
   std::atomic<bool>* stop_;
+  BatchPool* pool_;
   std::vector<uint64_t> line_base_;
-  std::vector<bool> input_stopped_;
+  std::unique_ptr<std::atomic<bool>[]> input_stopped_;
   std::vector<bool> started_;
   std::vector<bool> cancelled_;
   std::mutex mu_;
+  bool delivering_ = false;
   std::vector<bool> ready_;
   std::vector<SliceOut>* outs_ = nullptr;
   const std::vector<Slice>* slices_ = nullptr;
@@ -379,8 +416,9 @@ class Sequencer {
   uint64_t delivered_ = 0;
 };
 
-// Per-thread state of one Parse() call.
-struct ThreadSlot {
+// Per-thread state of one Parse() call, cache-line aligned to avoid false
+// sharing between workers.
+struct alignas(64) ThreadSlot {
   std::unique_ptr<SinkCore> sink;
   std::unique_ptr<ParserState> parser_state;
   bool made = false;
@@ -398,15 +436,21 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
     infos[i] = std::make_shared<InputInfo>(inputs[i].info());
   }
   std::atomic<bool> stop{false};
-  Sequencer seq(s, &irs, &ResultsAccess::batches(results), &stop,
-                inputs.size());
   const int threads = use_pool ? s.ctx->pool.parallelism() : 1;
+  // Only pool batches on single-threaded callback runs to avoid cross-core
+  // mutex contention and cache-line migration; multi-threaded runs rely on
+  // SinkCore's per-thread attr_hint_/heap_hint_ pre-reservation.
+  BatchPool batch_pool(8);
+  BatchPool* pool_ptr = (s.opts.on_batch && threads == 1) ? &batch_pool : nullptr;
+  MappingCache map_cache;
+  Sequencer seq(s, &irs, &ResultsAccess::batches(results), &stop, pool_ptr,
+                inputs.size());
   std::vector<ThreadSlot> slots(static_cast<size_t>(threads));
   auto slot = [&]() -> ThreadSlot& {
     const int w = use_pool ? ThreadPool::CurrentWorkerIndex() : 0;
     ThreadSlot& ts = slots[static_cast<size_t>(w)];
     if (!ts.made) {
-      ts.sink = std::make_unique<SinkCore>(&s, s.opts.copy_strings);
+      ts.sink = std::make_unique<SinkCore>(&s, s.opts.copy_strings, pool_ptr);
       ts.parser_state = s.parser->NewThreadState();
       ts.made = true;
     }
@@ -448,7 +492,7 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
 
     std::vector<LoadedInput> loaded(count);
     parallel_for(count, [&](size_t i) {
-      loaded[i] = LoadInput(inputs[next + i], s);
+      loaded[i] = LoadInput(inputs[next + i], s, &map_cache);
       BeginInput(s, &loaded[i]);
     });
 
@@ -520,11 +564,17 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
           PrefilterSlice(s, in, ts.parser_state.get(), slice, ts.sink->sink(),
                          &out);
         } else {
+          const bool need_nl = s.opts.line_numbers && !slice.last_of_input;
+          uint64_t nl = UINT64_MAX;
           ParseRegion(s, in, ts.parser_state.get(), slice.begin, slice.end, 1,
-                      ts.sink->sink());
-          if (s.opts.line_numbers && !slice.last_of_input) {
-            out.newlines = s.ctx->count_byte(
-                reinterpret_cast<const uint8_t*>(slice.begin), bytes, '\n');
+                      ts.sink->sink(), need_nl ? &nl : nullptr);
+          if (need_nl) {
+            out.newlines = nl != UINT64_MAX
+                               ? nl
+                               : s.ctx->count_byte(
+                                     reinterpret_cast<const uint8_t*>(
+                                         slice.begin),
+                                     bytes, '\n');
           }
         }
         ts.sink->Flush();

@@ -334,5 +334,19 @@ TEST(CsvParserTest, LongRecordsCrossBlocks) {
   }
 }
 
+TEST(PatternParserTest, LeadingLiteralDoesNotSplitContinuation) {
+  const std::string log =
+      "[2024-05-01T12:30:45Z] first message\n"
+      "[detail] continuation starting with bracket\n"
+      "[2024-05-01T12:30:46Z] second message\n";
+  Results r = RunSpec(
+      log, Named("pattern", {{"pattern", "[%{ts:iso8601}] %{msg}"}}));
+  ASSERT_EQ(r.size(), 2u);
+  EXPECT_EQ(r.at(0).attribute("msg"), "first message");
+  EXPECT_EQ(r.at(0).attribute("stacktrace"),
+            "[detail] continuation starting with bracket");
+  EXPECT_EQ(r.at(1).attribute("msg"), "second message");
+}
+
 }  // namespace
 }  // namespace fbmp

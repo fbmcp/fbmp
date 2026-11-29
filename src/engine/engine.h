@@ -9,7 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "fbmp/fbmp.h"
@@ -123,10 +126,57 @@ class VectorConsumer final : public BatchConsumer {
   std::vector<RecordBatch>* out_;
 };
 
+// Thread-safe freelist of RecordBatches reused in callback mode so workers
+// don't reallocate 10 vectors per 4096 records.
+class BatchPool {
+ public:
+  explicit BatchPool(size_t max_cached) : max_cached_(max_cached) {}
+
+  bool Take(RecordBatch* out) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (free_.empty()) return false;
+    *out = std::move(free_.back());
+    free_.pop_back();
+    return true;
+  }
+
+  void Put(RecordBatch&& batch) {
+    BatchAccess::Reset(batch, 0);
+    BatchAccess::SetSource(batch, nullptr, nullptr, nullptr, 0);
+    std::lock_guard<std::mutex> lock(mu_);
+    if (free_.size() < max_cached_) free_.push_back(std::move(batch));
+  }
+
+ private:
+  size_t max_cached_;
+  std::mutex mu_;
+  std::vector<RecordBatch> free_;
+};
+
+// Caches open archive memory maps within a single Parse() call so 1,000
+// inner files from one ZIP don't open()/mmap() the archive 1,000 times.
+class MappingCache {
+ public:
+  std::shared_ptr<const void> Find(const std::string& path) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it = maps_.find(path);
+    return it == maps_.end() ? nullptr : it->second;
+  }
+  void Put(const std::string& path, std::shared_ptr<const void> mapping) {
+    std::lock_guard<std::mutex> lock(mu_);
+    maps_.emplace(path, std::move(mapping));
+  }
+
+ private:
+  std::mutex mu_;
+  std::unordered_map<std::string, std::shared_ptr<const void>> maps_;
+};
+
 // Builds batches from the records a parser writes. One per thread.
 class SinkCore {
  public:
-  SinkCore(const SessionCore* session, bool copy_strings);
+  SinkCore(const SessionCore* session, bool copy_strings,
+           BatchPool* pool = nullptr);
   SinkCore(const SinkCore&) = delete;
   SinkCore& operator=(const SinkCore&) = delete;
 
@@ -169,11 +219,22 @@ class SinkCore {
   void Rebase(size_t row);
 
   const SessionCore* session_;
+  BatchPool* pool_ = nullptr;
   bool copy_;
+  bool has_filter_ = false;
+  bool line_numbers_ = true;
   bool bypass_filter_ = false;
   bool local_stop_ = false;
   RecordBatch batch_;
   RecordSink sink_;
+  // Cached pointers into batch_'s columns (set by Bind()).
+  uint8_t* flags_ = nullptr;
+  Span* raw_ = nullptr;
+  uint64_t* offset_ = nullptr;
+  uint64_t* line_ = nullptr;
+  uint32_t* attr_begin_ = nullptr;
+  size_t attr_hint_ = 0;
+  size_t heap_hint_ = 0;
   const char* base_ = nullptr;
   uint64_t base_offset_ = 0;
   std::shared_ptr<const void> keep_;
@@ -210,7 +271,8 @@ struct LoadedInput {
   std::unique_ptr<ParserState> state;  // From Parser::BeginInput.
 };
 
-LoadedInput LoadInput(const Input& input, const SessionCore& s);
+LoadedInput LoadInput(const Input& input, const SessionCore& s,
+                      MappingCache* cache = nullptr);
 
 // Prepares a loaded input for parsing: turns UTF-16 into UTF-8, skips a
 // UTF-8 BOM, calls Parser::BeginInput.

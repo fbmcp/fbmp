@@ -204,7 +204,14 @@ struct Mapping {
   MappedFile map;
 };
 
-Result<std::shared_ptr<Mapping>> MapFile(const std::string& path) {
+Result<std::shared_ptr<Mapping>> MapFile(const std::string& path,
+                                         MappingCache* cache) {
+  if (cache != nullptr) {
+    if (auto cached = cache->Find(path)) {
+      return std::static_pointer_cast<Mapping>(
+          std::const_pointer_cast<void>(cached));
+    }
+  }
   Result<File> file = File::Open(path);
   if (!file.ok()) return file.status();
   auto m = std::make_shared<Mapping>();
@@ -212,6 +219,7 @@ Result<std::shared_ptr<Mapping>> MapFile(const std::string& path) {
   Result<MappedFile> map = MappedFile::Map(m->file);
   if (!map.ok()) return map.status();
   m->map = std::move(*map);
+  if (cache != nullptr) cache->Put(path, m);
   return m;
 }
 
@@ -265,10 +273,11 @@ void LoadFile(const Input& in, const SessionCore& s, LoadedInput* out) {
   UseOwned(out, std::move(*owned));
 }
 
-void LoadRanges(const Input& in, const SessionCore& s, LoadedInput* out) {
+void LoadRanges(const Input& in, const SessionCore& s, MappingCache* cache,
+                LoadedInput* out) {
   if (in.ranges().size() == 1) {
     // One range: parse it in place from a map of the archive.
-    Result<std::shared_ptr<Mapping>> m = MapFile(in.path());
+    Result<std::shared_ptr<Mapping>> m = MapFile(in.path(), cache);
     if (!m.ok()) {
       out->status = m.status();
       return;
@@ -313,9 +322,10 @@ void LoadRanges(const Input& in, const SessionCore& s, LoadedInput* out) {
   UseOwned(out, std::move(*owned));
 }
 
-void LoadCompressed(const Input& in, const SessionCore& s, LoadedInput* out) {
+void LoadCompressed(const Input& in, const SessionCore& s, MappingCache* cache,
+                    LoadedInput* out) {
   const ByteRange r = in.ranges()[0];
-  Result<std::shared_ptr<Mapping>> m = MapFile(in.path());
+  Result<std::shared_ptr<Mapping>> m = MapFile(in.path(), cache);
   if (!m.ok()) {
     out->status = m.status();
     return;
@@ -392,7 +402,8 @@ void LoadDecoded(const Input& in, const SessionCore& s, LoadedInput* out) {
 
 }  // namespace
 
-LoadedInput LoadInput(const Input& in, const SessionCore& s) {
+LoadedInput LoadInput(const Input& in, const SessionCore& s,
+                      MappingCache* cache) {
   LoadedInput out;
   switch (in.kind()) {
     case Input::Kind::kFile:
@@ -404,10 +415,10 @@ LoadedInput LoadInput(const Input& in, const SessionCore& s) {
       out.readable_end = out.data + out.size;
       break;
     case Input::Kind::kRanges:
-      LoadRanges(in, s, &out);
+      LoadRanges(in, s, cache, &out);
       break;
     case Input::Kind::kCompressed:
-      LoadCompressed(in, s, &out);
+      LoadCompressed(in, s, cache, &out);
       break;
     case Input::Kind::kDecoded:
       LoadDecoded(in, s, &out);

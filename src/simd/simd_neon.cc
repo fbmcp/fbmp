@@ -47,7 +47,11 @@ size_t CountByte(const uint8_t* p, size_t n, uint8_t c) {
   return count;
 }
 
-const char* FindPair(const LiteralSearcher& s, const char* b, const char* e) {
+namespace {
+
+template <bool kCi>
+const char* FindPairImpl(const LiteralSearcher& s, const char* b,
+                         const char* e) {
   const LiteralSearcher::PackedPair& pp = s.pair();
   const size_t n = pp.needle.size();
   if (static_cast<size_t>(e - b) < n) return nullptr;
@@ -55,25 +59,35 @@ const char* FindPair(const LiteralSearcher& s, const char* b, const char* e) {
   const uint8x16_t v2 = vdupq_n_u8(pp.b2);
   const uint8x16_t f1 = vdupq_n_u8(pp.fold1);
   const uint8x16_t f2 = vdupq_n_u8(pp.fold2);
-  const bool ci = s.case_insensitive();
+  const size_t i1 = pp.i1;
+  const size_t i2 = pp.i2;
   const char* p = b;
-  // Candidate starts p..p+15 need bytes up to p + 15 + i2 and the whole
-  // needle inside [b, e) to be checked: stop the vector loop early enough.
-  const size_t reach = std::max(pp.i2 + 16, n + 15);
+  const size_t reach = std::max(i2 + 16, n + 15);
   while (static_cast<size_t>(e - p) >= reach) {
     const uint8_t* q = reinterpret_cast<const uint8_t*>(p);
-    const uint8x16_t a = vorrq_u8(vld1q_u8(q + pp.i1), f1);
-    const uint8x16_t c = vorrq_u8(vld1q_u8(q + pp.i2), f2);
+    uint8x16_t a = vld1q_u8(q + i1);
+    uint8x16_t c = vld1q_u8(q + i2);
+    if constexpr (kCi) {
+      a = vorrq_u8(a, f1);
+      c = vorrq_u8(c, f2);
+    }
     const uint8x16_t eq = vandq_u8(vceqq_u8(a, v1), vceqq_u8(c, v2));
     uint64_t mask = NibbleMask(eq);
     while (mask != 0) {
       const int k = std::countr_zero(mask) >> 2;
       mask &= ~(uint64_t{0xF} << (k * 4));
-      if (LiteralSearcher::Matches(p + k, pp.needle, ci)) return p + k;
+      if (LiteralSearcher::Matches(p + k, pp.needle, kCi)) return p + k;
     }
     p += 16;
   }
   return ScanPairScalar(s, p, e);
+}
+
+}  // namespace
+
+const char* FindPair(const LiteralSearcher& s, const char* b, const char* e) {
+  return s.case_insensitive() ? FindPairImpl<true>(s, b, e)
+                              : FindPairImpl<false>(s, b, e);
 }
 
 const char* FindTeddy(const LiteralSearcher& s, const char* b, const char* e) {

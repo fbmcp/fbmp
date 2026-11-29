@@ -29,9 +29,10 @@ struct Step {
   std::string attr;                     // kField: the attribute key.
   bool skip = false;                    // kField: %{_}, not kept.
   // How a kField ends: at the next literal, at a space, or at line end.
-  enum class Until : uint8_t { kLiteral, kSpace, kEnd };
+  enum class Until : uint8_t { kLiteral, kChar, kSpace, kEnd };
   Until until = Until::kEnd;
   std::string until_literal;
+  char until_char = '\0';
 };
 
 bool IsSpace(char c) { return c == ' ' || c == '\t'; }
@@ -50,12 +51,21 @@ class PatternParser final : public LineParser<PatternParser> {
   bool IsStart(std::string_view line) const {
     if (steps_.empty()) return true;
     const Step& s = steps_[0];
-    if (s.kind == Step::Kind::kLiteral) {
-      return line.substr(0, s.literal.size()) == s.literal;
-    }
     if (s.kind == Step::Kind::kTime) {
       ParsedTime t;
       return ParseTime(line, s.time, 2000, &t);
+    }
+    if (s.kind == Step::Kind::kLiteral) {
+      if (line.size() < s.literal.size() ||
+          std::memcmp(line.data(), s.literal.data(), s.literal.size()) != 0) {
+        return false;
+      }
+      if (steps_.size() > 1 && steps_[1].kind == Step::Kind::kTime) {
+        ParsedTime t;
+        return ParseTime(line.substr(s.literal.size()), steps_[1].time, 2000,
+                         &t);
+      }
+      if (steps_.size() == 1) return true;
     }
     return Run(line, nullptr, 0);
   }
@@ -104,6 +114,11 @@ class PatternParser final : public LineParser<PatternParser> {
           if (s.until == Step::Until::kSpace) {
             fe = p;
             while (fe < end && !IsSpace(*fe)) ++fe;
+          } else if (s.until == Step::Until::kChar) {
+            fe = p;
+            const char ch = s.until_char;
+            while (fe < end && *fe != ch) ++fe;
+            if (fe >= end) return false;
           } else if (s.until == Step::Until::kLiteral) {
             const std::string_view rest(p, static_cast<size_t>(end - p));
             const size_t at = rest.find(s.until_literal);
@@ -218,8 +233,13 @@ Result<std::unique_ptr<Parser>> PatternParser::Create(const PatternOptions& o) {
     if (i + 1 == steps.size()) {
       s.until = Step::Until::kEnd;
     } else if (steps[i + 1].kind == Step::Kind::kLiteral) {
-      s.until = Step::Until::kLiteral;
-      s.until_literal = steps[i + 1].literal;
+      if (steps[i + 1].literal.size() == 1) {
+        s.until = Step::Until::kChar;
+        s.until_char = steps[i + 1].literal[0];
+      } else {
+        s.until = Step::Until::kLiteral;
+        s.until_literal = steps[i + 1].literal;
+      }
     } else if (steps[i + 1].kind == Step::Kind::kSpace) {
       s.until = Step::Until::kSpace;
     } else {

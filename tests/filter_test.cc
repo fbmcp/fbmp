@@ -164,5 +164,31 @@ TEST_F(FilterEvalTest, Regex) {
 #endif
 }
 
+TEST_F(FilterEvalTest, PrefilterDoesNotMissEscapedTabOrCustomCsvQuote) {
+  {
+    const std::string data = "level=info msg=\"a\\tb\"\n";
+    SessionSpec spec;
+    spec.parser_name = "logfmt";
+    spec.filter = Filter::AttrContains("msg", "a\tb");
+    Result<Session> s = Session::Create(ctx_, spec);
+    ASSERT_TRUE(s.ok());
+    Results r = s->ParseBytes(Bytes(data));
+    ASSERT_EQ(r.size(), 1u);
+    EXPECT_EQ(r.at(0).attribute("msg"), "a\tb");
+  }
+  {
+    const std::string data = "msg\n'it''s ok'\n";
+    SessionSpec spec;
+    spec.parser_name = "csv";
+    spec.parser_config = {{"quote", "'"}};
+    spec.filter = Filter::AttrContains("msg", "it's");
+    Result<Session> s = Session::Create(ctx_, spec);
+    ASSERT_TRUE(s.ok());
+    Results r = s->ParseBytes(Bytes(data));
+    ASSERT_EQ(r.size(), 1u);
+    EXPECT_EQ(r.at(0).attribute("msg"), "it's ok");
+  }
+}
+
 }  // namespace
 }  // namespace fbmp
