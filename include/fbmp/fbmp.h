@@ -334,8 +334,14 @@ struct ContextOptions {
   // performance cores.
   int threads = 0;
   // Memory fbmp may hold at once for decoded and gathered inputs, plus its
-  // buffers. 0: 25% of RAM, at most 16 GB (1 GB if RAM can't be read).
+  // buffers. 0: memory_budget_percent of RAM, at most max_memory_budget (1 GB
+  // if RAM can't be read).
   uint64_t memory_budget = 0;
+  // Share of RAM for the default budget, 1-100 (larger values are clamped).
+  // 0 means 75.
+  int memory_budget_percent = 0;
+  // Upper bound of the default budget. 0 means 16 GB.
+  uint64_t max_memory_budget = 0;
   // Share of all logical cores this Context may keep busy, 1-100. 0 means
   // 100; larger values are clamped to 100. It caps fbmp's own threads only, not
   // other programs. Below 100 it lowers the thread count and paces the threads.

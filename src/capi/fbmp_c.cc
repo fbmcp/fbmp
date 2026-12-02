@@ -4,12 +4,22 @@
 
 #include "fbmp/fbmp_c.h"
 
+#include <cstddef>
 #include <new>
 #include <string>
 #include <vector>
 
 #include "fbmp/fbmp.h"
+#include "src/engine/engine.h"
 #include "src/plugin/plugin_loader.h"
+
+static_assert(sizeof(fbmp_span) == sizeof(fbmp::Span));
+static_assert(offsetof(fbmp_span, offset) == offsetof(fbmp::Span, offset));
+static_assert(offsetof(fbmp_span, length) == offsetof(fbmp::Span, length));
+static_assert(sizeof(fbmp_attr_span) == sizeof(fbmp::Attribute));
+static_assert(offsetof(fbmp_attr_span, key) == offsetof(fbmp::Attribute, key));
+static_assert(offsetof(fbmp_attr_span, value) ==
+              offsetof(fbmp::Attribute, value));
 
 struct fbmp_context {
   fbmp::Context ctx;
@@ -101,6 +111,8 @@ fbmp_context* fbmp_context_create_with(const fbmp_context_options* options) {
   o.threads = c.threads;
   o.memory_budget = c.memory_budget;
   o.max_cpu_percent = c.max_cpu_percent;
+  o.memory_budget_percent = c.memory_budget_percent;
+  o.max_memory_budget = c.max_memory_budget;
   return new (std::nothrow) fbmp_context(o);
 }
 
@@ -337,6 +349,52 @@ fbmp_results* fbmp_session_parse_compressed(
   return WrapResults(s->s.Parse(std::move(in)));
 }
 
+fbmp_results* fbmp_session_parse_inputs(const fbmp_session* s,
+                                        const fbmp_input_desc* inputs,
+                                        size_t count) {
+  if (s == nullptr || (count != 0 && inputs == nullptr)) return nullptr;
+  std::vector<fbmp::Input> vec;
+  vec.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    const fbmp_input_desc& d = inputs[i];
+    if (d.path == nullptr) return nullptr;
+    switch (d.kind) {
+      case FBMP_INPUT_FILE: {
+        fbmp::Input in = fbmp::Input::File(d.path);
+        in.Id(d.source_id);
+        vec.push_back(std::move(in));
+        break;
+      }
+      case FBMP_INPUT_RANGES: {
+        if (d.range_count != 0 &&
+            (d.offsets == nullptr || d.lengths == nullptr)) {
+          return nullptr;
+        }
+        std::vector<fbmp::ByteRange> ranges(d.range_count);
+        for (size_t j = 0; j < d.range_count; ++j) {
+          ranges[j] = {d.offsets[j], d.lengths[j]};
+        }
+        fbmp::Input in = fbmp::Input::Ranges(d.path, std::move(ranges));
+        in.Id(d.source_id);
+        vec.push_back(std::move(in));
+        break;
+      }
+      case FBMP_INPUT_COMPRESSED: {
+        if (d.codec < 0 || d.codec > 1) return nullptr;
+        fbmp::Input in = fbmp::Input::Compressed(
+            d.path, {d.offset, d.length}, static_cast<fbmp::Codec>(d.codec),
+            d.uncompressed_size, d.crc32);
+        in.Id(d.source_id);
+        vec.push_back(std::move(in));
+        break;
+      }
+      default:
+        return nullptr;
+    }
+  }
+  return WrapResults(s->s.Parse(std::move(vec)));
+}
+
 fbmp_stream* fbmp_stream_open(const fbmp_session* s, const char* name,
                               uint64_t source_id) {
   if (s == nullptr) return nullptr;
@@ -405,6 +463,47 @@ fbmp_status fbmp_results_attribute(const fbmp_results* r, size_t index,
   if (attribute >= attrs.size()) return FBMP_INVALID_ARGUMENT;
   *key = Str(v.Text(attrs[attribute].key));
   *value = Str(v.Text(attrs[attribute].value));
+  return FBMP_OK;
+}
+
+size_t fbmp_results_batch_count(const fbmp_results* r) {
+  return r == nullptr ? 0 : fbmp::ResultsAccess::batches(r->r).size();
+}
+
+fbmp_status fbmp_results_batch(const fbmp_results* r, size_t batch_index,
+                               fbmp_batch_view* out) {
+  if (r == nullptr || out == nullptr) return FBMP_INVALID_ARGUMENT;
+  const auto& batches = fbmp::ResultsAccess::batches(r->r);
+  if (batch_index >= batches.size()) return FBMP_INVALID_ARGUMENT;
+  const fbmp::RecordBatch& b = batches[batch_index];
+  const auto ts = b.timestamps();
+  const auto tf = b.time_flags();
+  const auto rf = b.record_flags();
+  const auto raw = b.raw_column();
+  const auto offsets = b.byte_offsets();
+  const auto lines = b.line_numbers();
+  const auto& attr_begin = fbmp::BatchAccess::attr_begin(b);
+  const auto& attr_count = fbmp::BatchAccess::attr_count(b);
+  const auto& attrs = fbmp::BatchAccess::attrs(b);
+  const auto& heap = fbmp::BatchAccess::heap(b);
+
+  out->count = b.size();
+  out->input_index = b.input_index();
+  out->timestamps_ns = ts.empty() ? nullptr : ts.data();
+  out->time_flags = tf.empty() ? nullptr : tf.data();
+  out->record_flags = rf.empty() ? nullptr : rf.data();
+  out->raw =
+      raw.empty() ? nullptr : reinterpret_cast<const fbmp_span*>(raw.data());
+  out->byte_offsets = offsets.empty() ? nullptr : offsets.data();
+  out->line_numbers = lines.empty() ? nullptr : lines.data();
+  out->attr_begin = attr_begin.empty() ? nullptr : attr_begin.data();
+  out->attr_count = attr_count.empty() ? nullptr : attr_count.data();
+  out->attributes =
+      attrs.empty() ? nullptr
+                    : reinterpret_cast<const fbmp_attr_span*>(attrs.data());
+  out->attribute_total = attrs.size();
+  out->base = fbmp::BatchAccess::base(b);
+  out->heap = heap.empty() ? nullptr : heap.data();
   return FBMP_OK;
 }
 

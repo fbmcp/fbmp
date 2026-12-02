@@ -63,6 +63,47 @@ jobs:
           FBMP_LIBRARY="$PWD/build/release/libfbmp.dylib"
           dotnet run --project examples/csharp -c Release
 
+  linux:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            preset: release
+          - os: ubuntu-24.04
+            preset: asan
+          - os: ubuntu-24.04
+            preset: tsan
+          - os: ubuntu-24.04-arm
+            preset: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PCRE2
+        run: sudo apt-get update && sudo apt-get install -y libpcre2-dev
+      - run: >-
+          cmake --preset ${{ matrix.preset }} -DFBMP_WITH_PCRE2=ON
+          -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
+      - run: cmake --build --preset ${{ matrix.preset }} -j 4
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+      - name: Out-of-tree plugin
+        if: matrix.preset == 'release'
+        run: |
+          cmake --install build/release --prefix "$PWD/install"
+          cmake -S install/share/fbmp/examples/plugin_colon -B build/plugin \
+            -DCMAKE_PREFIX_PATH="$PWD/install" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/plugin
+          test -f build/plugin/fbmp_colon.so
+      - uses: actions/setup-dotnet@v4
+        if: matrix.preset == 'release'
+        with:
+          dotnet-version: 8.0.x
+      - name: C# parser
+        if: matrix.preset == 'release'
+        run: >-
+          FBMP_LIBRARY="$PWD/build/release/libfbmp.so"
+          dotnet run --project examples/csharp -c Release
+
   windows:
     runs-on: windows-2022
     strategy:

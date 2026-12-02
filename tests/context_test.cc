@@ -48,14 +48,14 @@ ContextOptions Options(int threads, int percent, uint64_t budget = 0) {
 }
 
 TEST(ContextLimitsTest, BudgetFollowsRam) {
-  // 8 GB PC: budget 2 GB, window 1 GB (the old fixed window).
+  // 8 GB PC: budget 75%, window capped at 1 GB.
   ContextLimits l = ResolveContext({}, Cpu(4, 4, 8 * kGB));
-  EXPECT_EQ(l.memory_budget, 2 * kGB);
+  EXPECT_EQ(l.memory_budget, 8 * kGB / 100 * 75);
   EXPECT_EQ(l.window_bytes, 1 * kGB);
-  // 4 GB: budget 1 GB, window 512 MB.
-  l = ResolveContext({}, Cpu(4, 4, 4 * kGB));
-  EXPECT_EQ(l.memory_budget, 1 * kGB);
-  EXPECT_EQ(l.window_bytes, 512 * kMB);
+  // 2 GB: budget 1.5 GB, window 768 MB.
+  l = ResolveContext({}, Cpu(4, 4, 2 * kGB));
+  EXPECT_EQ(l.memory_budget, 2 * kGB / 100 * 75);
+  EXPECT_EQ(l.window_bytes, 2 * kGB / 100 * 75 / 2);
   // Big machines stop at 16 GB; the window at 1 GB.
   l = ResolveContext({}, Cpu(4, 4, 256 * kGB));
   EXPECT_EQ(l.memory_budget, 16 * kGB);
@@ -64,6 +64,22 @@ TEST(ContextLimitsTest, BudgetFollowsRam) {
   l = ResolveContext({}, Cpu(4, 4, 0));
   EXPECT_EQ(l.memory_budget, 1 * kGB);
   EXPECT_EQ(l.window_bytes, 512 * kMB);
+}
+
+TEST(ContextLimitsTest, BudgetShareAndCapCanBeSet) {
+  ContextOptions o;
+  o.memory_budget_percent = 25;
+  EXPECT_EQ(ResolveContext(o, Cpu(4, 4, 8 * kGB)).memory_budget,
+            8 * kGB / 100 * 25);
+  o.max_memory_budget = 1 * kGB;
+  EXPECT_EQ(ResolveContext(o, Cpu(4, 4, 8 * kGB)).memory_budget, 1 * kGB);
+  // Above 100 is clamped; the cap applies to the RAM share only.
+  o.memory_budget_percent = 500;
+  o.max_memory_budget = 64 * kGB;
+  EXPECT_EQ(ResolveContext(o, Cpu(4, 4, 8 * kGB)).memory_budget,
+            8 * kGB / 100 * 100);
+  o.memory_budget = 300 * kMB;
+  EXPECT_EQ(ResolveContext(o, Cpu(4, 4, 8 * kGB)).memory_budget, 300 * kMB);
 }
 
 TEST(ContextLimitsTest, ExplicitBudgetWins) {

@@ -1095,7 +1095,9 @@ The `Context` holds the threads. Create one and share it for the whole program.
 | Setting | Default | What it does |
 |---|---|---|
 | `threads` | `0` = the number of performance cores | How many threads one `Parse()` uses. |
-| `memory_budget` | `0` = 25% of RAM, at most 16 GB | The most memory fbmp holds at once for inputs it decompresses or converts. |
+| `memory_budget` | `0` = `memory_budget_percent` of RAM, at most `max_memory_budget` | The most memory fbmp holds at once for inputs it decompresses or converts. |
+| `memory_budget_percent` | `0` = 75 | Share of RAM for the default budget, 1-100. Used only when `memory_budget` is 0. |
+| `max_memory_budget` | `0` = 16 GB | Upper bound of the default budget. Used only when `memory_budget` is 0. |
 | `max_cpu_percent` | `100` (no limit) | The share of all cores fbmp may keep busy, 1–100. |
 
 ```cpp

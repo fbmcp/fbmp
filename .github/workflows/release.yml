@@ -46,6 +46,12 @@ jobs:
           - os: macos-15
             preset: release
             platform: macos-arm64
+          - os: ubuntu-24.04
+            preset: release
+            platform: linux-x64
+          - os: ubuntu-24.04-arm
+            preset: release
+            platform: linux-arm64
           - os: windows-2022
             preset: windows-msvc
             platform: windows-x64
@@ -65,16 +71,24 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             vcpkg install pcre2:x64-windows-static-md
             root="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md"
+            inc="$root/include"
             lib=$(ls "$root"/lib/pcre2-8*.lib | head -n 1)
             licence="$root/share/pcre2/copyright"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y libpcre2-dev
+            arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+            inc="/usr/include"
+            lib="/usr/lib/$arch/libpcre2-8.a"
+            licence="/usr/share/doc/libpcre2-dev/copyright"
           else
             brew install pcre2
             root="$(brew --prefix pcre2)"
+            inc="$root/include"
             lib="$root/lib/libpcre2-8.a"
             licence="$root/LICENCE.md"
           fi
           test -f "$lib" && test -f "$licence"
-          echo "PCRE2_INCLUDE=$root/include" >> "$GITHUB_ENV"
+          echo "PCRE2_INCLUDE=$inc" >> "$GITHUB_ENV"
           echo "PCRE2_LIBRARY=$lib" >> "$GITHUB_ENV"
           echo "PCRE2_LICENCE=$licence" >> "$GITHUB_ENV"
 

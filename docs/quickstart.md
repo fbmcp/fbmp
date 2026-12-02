@@ -189,7 +189,7 @@ Both are set on the `Context`:
 ```cpp
 fbmp::Context ctx({
     .threads = 0,                       // performance cores
-    .memory_budget = 0,                 // 25% of RAM, at most 16 GB
+    .memory_budget = 0,                 // 75% of RAM, at most 16 GB
     .max_cpu_percent = 90,              // keep at most 90% of all cores busy
 });
 ctx.threads();          // the thread count actually used

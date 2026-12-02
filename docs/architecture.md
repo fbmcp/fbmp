@@ -28,7 +28,7 @@ A client builds a Session: a parser, a filter and options, compiled once. fbmp t
 
 ## How a Parse() runs (`src/engine/session.cc`)
 
-1. **Window.** Inputs are processed in windows: at most 1024 inputs, and at most half the Context's `memory_budget` of decoded or gathered data held at once (between 64 MB and 1 GB). The budget defaults to 25% of RAM, at most 16 GB, the same rule as fbme.
+1. **Window.** Inputs are processed in windows: at most 1024 inputs, and at most half the Context's `memory_budget` of decoded or gathered data held at once (between 64 MB and 1 GB). The budget defaults to `memory_budget_percent` of RAM (75%), at most `max_memory_budget` (16 GB), the same rule as fbme.
 2. **Load in parallel** (`src/input/loader.cc`):
    - **Files:** big local files are memory-mapped with `MADV_SEQUENTIAL` and `MADV_WILLNEED`; small ones are read.
    - **Ranges:** one range is parsed in place from a map of the archive. Several extents are gathered into one buffer.

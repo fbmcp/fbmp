@@ -35,6 +35,7 @@ class BatchAccess {
   static void ResizeRows(RecordBatch& b, size_t n);
   static void AddLineBase(RecordBatch& b, uint64_t base);
   static std::vector<char>& heap(RecordBatch& b) { return b.heap_; }
+  static const std::vector<char>& heap(const RecordBatch& b) { return b.heap_; }
   static std::vector<int64_t>& ts(RecordBatch& b) { return b.timestamp_ns_; }
   static std::vector<uint16_t>& tf(RecordBatch& b) { return b.time_flags_; }
   static std::vector<uint8_t>& flags(RecordBatch& b) { return b.flags_; }
@@ -44,10 +45,19 @@ class BatchAccess {
   static std::vector<uint32_t>& attr_begin(RecordBatch& b) {
     return b.attr_begin_;
   }
+  static const std::vector<uint32_t>& attr_begin(const RecordBatch& b) {
+    return b.attr_begin_;
+  }
   static std::vector<uint32_t>& attr_count(RecordBatch& b) {
     return b.attr_count_;
   }
+  static const std::vector<uint32_t>& attr_count(const RecordBatch& b) {
+    return b.attr_count_;
+  }
   static std::vector<Attribute>& attrs(RecordBatch& b) { return b.attributes_; }
+  static const std::vector<Attribute>& attrs(const RecordBatch& b) {
+    return b.attributes_;
+  }
   static const char* base(const RecordBatch& b) { return b.base_; }
 };
 
@@ -56,6 +66,9 @@ class ResultsAccess {
   static Status& status(Results& r) { return r.status_; }
   static std::vector<InputResult>& inputs(Results& r) { return r.inputs_; }
   static std::vector<RecordBatch>& batches(Results& r) { return r.batches_; }
+  static const std::vector<RecordBatch>& batches(const Results& r) {
+    return r.batches_;
+  }
   // Computes the record index table after batches were added.
   static void Seal(Results& r);
 };

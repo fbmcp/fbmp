@@ -89,8 +89,11 @@ FBMP_API fbmp_context* fbmp_context_create(int threads);
 
 typedef struct fbmp_context_options {
   int threads;            /* 0: the number of performance cores. */
-  uint64_t memory_budget; /* 0: 25% of RAM, at most 16 GB. */
+  uint64_t memory_budget; /* 0: memory_budget_percent of RAM, at most
+                             max_memory_budget. */
   int max_cpu_percent;    /* 1-100; 0 means 100. */
+  int memory_budget_percent;  /* 1-100; 0 means 75. */
+  uint64_t max_memory_budget; /* 0 means 16 GB. */
 } fbmp_context_options;
 
 FBMP_API void fbmp_context_options_init(fbmp_context_options* options);
@@ -190,6 +193,29 @@ FBMP_API fbmp_results* fbmp_session_parse_compressed(
     uint64_t length, int codec, uint64_t uncompressed_size, uint32_t crc32,
     uint64_t source_id);
 
+typedef enum fbmp_input_kind {
+  FBMP_INPUT_FILE = 0,
+  FBMP_INPUT_RANGES = 1,
+  FBMP_INPUT_COMPRESSED = 2
+} fbmp_input_kind;
+
+typedef struct fbmp_input_desc {
+  int kind;                   /* fbmp_input_kind */
+  const char* path;           /* file path or archive path */
+  const uint64_t* offsets;    /* FBMP_INPUT_RANGES: offsets[range_count] */
+  const uint64_t* lengths;    /* FBMP_INPUT_RANGES: lengths[range_count] */
+  size_t range_count;         /* FBMP_INPUT_RANGES */
+  uint64_t offset;            /* FBMP_INPUT_COMPRESSED */
+  uint64_t length;            /* FBMP_INPUT_COMPRESSED */
+  int codec;                  /* FBMP_INPUT_COMPRESSED: 0 stored, 1 deflate */
+  uint64_t uncompressed_size; /* FBMP_INPUT_COMPRESSED */
+  uint32_t crc32;             /* FBMP_INPUT_COMPRESSED: 0 to skip check */
+  uint64_t source_id;
+} fbmp_input_desc;
+
+FBMP_API fbmp_results* fbmp_session_parse_inputs(
+    const fbmp_session* s, const fbmp_input_desc* inputs, size_t count);
+
 /* Streams. */
 FBMP_API fbmp_stream* fbmp_stream_open(const fbmp_session* s, const char* name,
                                        uint64_t source_id);
@@ -200,6 +226,34 @@ FBMP_API fbmp_results* fbmp_stream_finish(fbmp_stream* st);
 /* Drops the stream and everything it parsed. */
 FBMP_API void fbmp_stream_abort(fbmp_stream* st);
 
+/* Zero-copy columnar batch view. */
+typedef struct fbmp_span {
+  uint32_t offset; /* bit 31 set: offset in heap; clear: offset in base */
+  uint32_t length;
+} fbmp_span;
+
+typedef struct fbmp_attr_span {
+  fbmp_span key;
+  fbmp_span value;
+} fbmp_attr_span;
+
+typedef struct fbmp_batch_view {
+  size_t count;                     /* <= 4096 */
+  uint32_t input_index;
+  const int64_t* timestamps_ns;     /* [count] */
+  const uint16_t* time_flags;       /* [count] */
+  const uint8_t* record_flags;      /* [count] */
+  const fbmp_span* raw;             /* [count] */
+  const uint64_t* byte_offsets;     /* [count] */
+  const uint64_t* line_numbers;     /* [count] */
+  const uint32_t* attr_begin;       /* [count] */
+  const uint32_t* attr_count;       /* [count] */
+  const fbmp_attr_span* attributes; /* [attribute_total] */
+  size_t attribute_total;
+  const char* base;                 /* unowned span buffer */
+  const char* heap;                 /* owned span buffer */
+} fbmp_batch_view;
+
 /* Results. */
 FBMP_API fbmp_status fbmp_results_status(const fbmp_results* r);
 FBMP_API size_t fbmp_results_count(const fbmp_results* r);
@@ -208,6 +262,10 @@ FBMP_API fbmp_status fbmp_results_get(const fbmp_results* r, size_t index,
 FBMP_API fbmp_status fbmp_results_attribute(const fbmp_results* r, size_t index,
                                             size_t attribute, fbmp_str* key,
                                             fbmp_str* value);
+FBMP_API size_t fbmp_results_batch_count(const fbmp_results* r);
+FBMP_API fbmp_status fbmp_results_batch(const fbmp_results* r,
+                                        size_t batch_index,
+                                        fbmp_batch_view* out);
 FBMP_API size_t fbmp_results_input_count(const fbmp_results* r);
 FBMP_API fbmp_status fbmp_results_input_status(const fbmp_results* r,
                                                size_t input);
