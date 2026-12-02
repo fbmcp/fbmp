@@ -166,7 +166,7 @@ TEST(EncodingTest, Utf16InputsGiveTheUtf8Records) {
     ASSERT_EQ(r.inputs().size(), 1u);
     EXPECT_EQ(r.inputs()[0].bytes, bom.size() + utf16.size());
     EXPECT_EQ(r.at(0).attribute("msg"),
-              "caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80 timeout");
+              "caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80 timeout\n\tat frame0");
   }
   // Forcing UTF-8 parses the UTF-16 bytes as they are.
   EXPECT_NE(Dump(ParseMemory(ctx, PatternSpec(Encoding::kUtf8),

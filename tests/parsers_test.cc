@@ -81,10 +81,13 @@ TEST(PatternParserTest, FieldsAndStackTraces) {
   EXPECT_EQ(a.attribute("source"), "svc.db");
   EXPECT_EQ(a.attribute("msg"), "slow query took 2s");
   RecordView b = r.at(1);
+  EXPECT_EQ(Keys(b), (V{"level", "thread", "source", "msg"}));
   EXPECT_EQ(b.attribute("level"), "ERROR");
-  EXPECT_EQ(b.attribute("stacktrace"),
+  EXPECT_EQ(b.attribute("msg"),
+            "request failed\n"
             "java.lang.IllegalStateException: boom\n"
             "\tat com.example.Foo.bar(Foo.java:42)");
+  EXPECT_EQ(b.attribute("stacktrace"), "");
   EXPECT_EQ(b.line_number(), 2u);
   EXPECT_EQ(r.at(2).line_number(), 5u);
   EXPECT_EQ(r.at(2).attribute("msg"), "ok");
@@ -342,10 +345,32 @@ TEST(PatternParserTest, LeadingLiteralDoesNotSplitContinuation) {
   Results r = RunSpec(
       log, Named("pattern", {{"pattern", "[%{ts:iso8601}] %{msg}"}}));
   ASSERT_EQ(r.size(), 2u);
-  EXPECT_EQ(r.at(0).attribute("msg"), "first message");
-  EXPECT_EQ(r.at(0).attribute("stacktrace"),
-            "[detail] continuation starting with bracket");
+  EXPECT_EQ(r.at(0).attribute("msg"),
+            "first message\n[detail] continuation starting with bracket");
+  EXPECT_EQ(r.at(0).attribute("stacktrace"), "");
   EXPECT_EQ(r.at(1).attribute("msg"), "second message");
+}
+
+TEST(PatternParserTest, MultiLineWithClosingLiteral) {
+  const std::string log =
+      "<Z><Q>2024-05-01T12:30:45Z</Q><R>COMP</R>line one\n"
+      "line two\n"
+      "line three</Z>\n";
+  Results r = RunSpec(
+      log, Named("pattern",
+                 {{"pattern", "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R>%{detail}</Z>"}}));
+  ASSERT_EQ(r.size(), 1u);
+  EXPECT_EQ(r.at(0).attribute("component"), "COMP");
+  EXPECT_EQ(r.at(0).attribute("detail"), "line one\nline two\nline three");
+}
+
+TEST(PatternParserTest, SpaceDelimitedFieldDoesNotCrossNewline) {
+  const std::string log =
+      "2024-05-01T12:30:45Z only_a\n"
+      "second line with spaces\n";
+  Results r = RunSpec(
+      log, Named("pattern", {{"pattern", "%{ts:iso8601} %{a} %{b}"}}));
+  EXPECT_EQ(r.size(), 0u);
 }
 
 }  // namespace

@@ -72,15 +72,11 @@ class PatternParser final : public LineParser<PatternParser> {
 
   bool ParseRecord(const RecordText& r, const Block& b,
                    RecordSink& sink) const {
-    if (!Run(r.first_line, &sink, b.spec->default_year)) return false;
-    if (!r.rest.empty() && sink.wants_attributes()) {
-      sink.AddAttributeFixedKey("stacktrace", r.rest, false);
-    }
-    return true;
+    return Run(r.raw, &sink, b.spec->default_year);
   }
 
  private:
-  // Matches `line`; writes fields into `sink` when it is not null.
+  // Matches `input`; writes fields into `sink` when it is not null.
   bool Run(std::string_view line, RecordSink* sink, int year) const {
     const char* p = line.data();
     const char* end = p + line.size();
@@ -113,7 +109,7 @@ class PatternParser final : public LineParser<PatternParser> {
           const char* fe = end;
           if (s.until == Step::Until::kSpace) {
             fe = p;
-            while (fe < end && !IsSpace(*fe)) ++fe;
+            while (fe < end && !IsSpace(*fe) && *fe != '\r' && *fe != '\n') ++fe;
           } else if (s.until == Step::Until::kChar) {
             fe = p;
             const char ch = s.until_char;

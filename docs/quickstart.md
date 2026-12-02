@@ -55,7 +55,7 @@ spec.parser = p->get();
 | Name | What it reads | Attribute keys it writes | Settings (`parser_config` keys) |
 |---|---|---|---|
 | `lines` | Every line is a record. | `msg` (the line) | none |
-| `pattern` | Lines described by a template. | One per `%{name}` in the template, plus `stacktrace` for multi-line records | `pattern` (required), `multiline` (default `true`) |
+| `pattern` | Lines described by a template. | One per `%{name}` in the template | `pattern` (required), `multiline` (default `true`) |
 | `jsonl` | One JSON object per line (simdjson On-Demand). | Every top-level key as written, except the time key | `time_keys` (comma list) |
 | `syslog` | RFC 5424 and RFC 3164, detected per line. | `pri`, `hostname`, `app_name`, `procid`, `msgid`, `sd_id` plus its parameters, `msg` | `year` (for 3164 timestamps) |
 | `logfmt` | `key=value` pairs. | Every key as written, except the time key | `time_keys` (comma list) |
@@ -92,9 +92,9 @@ Details per parser:
 
 - **Field names:** `ts` (aliases `time`, `timestamp`) is the timestamp. `_` is skipped. Any other name becomes an attribute with that key, so `%{Owner} %{FunctionName} %{FreeText}` gives exactly those three attributes.
 - **Time types:** `iso8601` (alias `rfc3339`), `rfc3164` (alias `syslog`), `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`, `auto`. `%{ts}` without a type is `auto`.
-- **Field ends:** a field runs until the literal after it, or until the next space or tab when a space follows it in the template. The last field takes the rest of the line.
+- **Field ends:** a field runs until the literal after it, or until the next space or tab when a space follows it in the template. The last field takes the rest of the record.
 - **Spaces:** a space in the template matches one or more spaces or tabs.
-- **Multi-line records:** a line that does not start like the template (for example, it does not begin with a timestamp) continues the record before it. It goes into the `stacktrace` attribute. With `multiline=false`, such a line is a malformed record instead.
+- **Multi-line records:** a line that does not start like the template (for example, it does not begin with a timestamp) continues the record before it, and the template runs against the full multi-line record (so the last field, or a field closed by a later literal, captures the continuation lines). With `multiline=false`, such a line is a malformed record instead.
 - **Rejected templates:** `Session::Create` fails with `kInvalidArgument` for an empty template, a `%{` without its `}`, an empty name (`%{}`), an unknown time type, or two fields with nothing between them (`%{a}%{b}`).
 
 ## 3. Filters

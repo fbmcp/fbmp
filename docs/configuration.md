@@ -74,8 +74,7 @@ Record 1
     level      = "ERROR"
     thread     = "main"
     logger     = "com.acme.Db"
-    msg        = "connection timeout"
-    stacktrace = "\tat com.acme.Db.open(Db.java:42)"
+    msg        = "connection timeout\n\tat com.acme.Db.open(Db.java:42)"
   raw:          "2024-05-01T12:30:45.123Z [ERROR] main com.acme.Db: connection timeout\n\tat com.acme.Db.open(Db.java:42)"
   line_number:  1
   byte_offset:  0
@@ -266,8 +265,7 @@ Record 1  (line 1)
     level      = "ERROR"
     thread     = "main"
     logger     = "com.acme.Db"
-    msg        = "connection timeout"
-    stacktrace = "\tat com.acme.Db.open(Db.java:42)\n\tat com.acme.App.main(App.java:7)"
+    msg        = "connection timeout\n\tat com.acme.Db.open(Db.java:42)\n\tat com.acme.App.main(App.java:7)"
 
 Record 2  (line 4)
   time: 2024-05-01 12:30:46 UTC
@@ -280,7 +278,7 @@ Record 2  (line 4)
 
 **Why:**
 - Each `%{…}` name became an attribute key.
-- The two `at …` lines don't start like the template, so they joined record 1 as `stacktrace`.
+- The two `at …` lines don't start like the template, so they joined record 1 and were captured by `msg`.
 
 #### Example: the same log with `multiline` off
 

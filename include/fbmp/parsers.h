@@ -34,9 +34,9 @@ FBMP_API std::unique_ptr<Parser> MakeLinesParser();
 // iso8601, rfc3164, clf, epoch, epoch_ms, epoch_us, epoch_ns, auto.
 // %{_} is skipped. Any other name is an attribute with that key. A field
 // runs until the literal after it; the last field takes the rest of the
-// line. A space in the template matches one or more spaces or tabs.
-// Attributes: one per named field, in template order, plus "stacktrace"
-// (the continuation lines) for multi-line records.
+// record (including continuation lines when `multiline` is true). A space
+// in the template matches one or more spaces or tabs.
+// Attributes: one per named field, in template order.
 struct PatternOptions {
   std::string pattern;  // Key "pattern".
   // A line that does not match the template continues the record before

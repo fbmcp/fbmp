@@ -91,7 +91,7 @@ TEST(EngineTest, PrefilterSkipsBytes) {
   EXPECT_GT(r.size(), 0u);
   EXPECT_GT(r.inputs()[0].bytes_skipped, log.size() / 2);
   for (RecordView v : r) {
-    EXPECT_NE(v.attribute("stacktrace").find("IllegalStateException"),
+    EXPECT_NE(v.attribute("msg").find("IllegalStateException"),
               std::string::npos);
   }
 }
