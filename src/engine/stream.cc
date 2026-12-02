@@ -127,15 +127,30 @@ struct Stream::Impl {
     return session->caps.multiline && session->spec.multiline;
   }
 
-  // Parses [data(), data() + n) and drops it from the buffer.
+  // Parses [data(), data() + n) and drops it from the buffer. With a
+  // filter that names literals every match contains, only the records
+  // around each literal are parsed, as for whole inputs (PrefilterSlice).
   void ParseFront(size_t n) {
     if (n == 0) return;
     const char* b = data();
     core.Start(b, buf_offset, nullptr, info, 0, &consumer, &counters, nullptr);
+    if (session->searcher.valid() && session->caps.splittable) {
+      PrefilterFront(b, b + n);
+    } else {
+      ParseRegion(b, b + n);
+    }
+    start += n;
+    buf_offset += n;
+    scanned = std::max(scanned, start);
+  }
+
+  // Parses the whole records in [b, e); `line` follows.
+  void ParseRegion(const char* b, const char* e) {
+    if (b >= e) return;
     uint64_t nl = UINT64_MAX;
     Block block;
     block.begin = b;
-    block.end = b + n;
+    block.end = e;
     block.readable_end = buf.data() + len + internal::kPadding;
     block.first_line = line;
     block.spec = &session->spec;
@@ -147,11 +162,71 @@ struct Stream::Impl {
       line += nl != UINT64_MAX
                   ? nl
                   : session->ctx->count_byte(
-                        reinterpret_cast<const uint8_t*>(b), n, '\n');
+                        reinterpret_cast<const uint8_t*>(b),
+                        static_cast<size_t>(e - b), '\n');
     }
-    start += n;
-    buf_offset += n;
-    scanned = std::max(scanned, start);
+  }
+
+  // Skips [b, e): counted, never parsed.
+  void Skip(const char* b, const char* e) {
+    if (b >= e) return;
+    counters.skipped_bytes += static_cast<size_t>(e - b);
+    if (session->opts.line_numbers) {
+      line += session->ctx->count_byte(reinterpret_cast<const uint8_t*>(b),
+                                       static_cast<size_t>(e - b), '\n');
+    }
+  }
+
+  static const char* LineEndOf(const char* p, const char* end) {
+    const void* nl = std::memchr(p, '\n', static_cast<size_t>(end - p));
+    return nl == nullptr ? end : static_cast<const char*>(nl);
+  }
+
+  static const char* LineStartOf(const char* floor, const char* p) {
+    const char* nl = internal::FindLastNewline(floor, p);
+    return nl == nullptr ? floor : nl + 1;
+  }
+
+  static std::string_view TrimmedLine(const char* b, const char* e) {
+    if (e > b && e[-1] == '\r') --e;
+    return {b, static_cast<size_t>(e - b)};
+  }
+
+  // The ripgrep trick on a stream: [b, e) holds whole records only.
+  void PrefilterFront(const char* b, const char* e) {
+    const bool ml = Multiline();
+    const char* pos = b;
+    size_t parsed = 0;
+    size_t hits = 0;
+    while (pos < e && !core.sink().stopped()) {
+      const char* hit = session->searcher.Find(pos, e);
+      if (hit == nullptr || hit >= e) {
+        Skip(pos, e);
+        return;
+      }
+      // Back up to the record's first line, then forward past its last.
+      const char* rs = LineStartOf(pos, hit);
+      while (ml && rs > pos &&
+             !session->parser->IsRecordStart(TrimmedLine(rs, LineEndOf(rs, e)))) {
+        rs = LineStartOf(pos, rs - 1);
+      }
+      const char* re = LineEndOf(hit, e);
+      if (re < e) ++re;
+      while (ml && re < e) {
+        const char* le = LineEndOf(re, e);
+        if (session->parser->IsRecordStart(TrimmedLine(re, le))) break;
+        re = le < e ? le + 1 : e;
+      }
+      Skip(pos, rs);
+      ParseRegion(rs, re);
+      parsed += static_cast<size_t>(re - rs);
+      pos = re;
+      // Dense hits: the prefilter costs more than it saves. Parse the rest.
+      if (++hits >= 64 && parsed > static_cast<size_t>(pos - b) / 3) {
+        ParseRegion(pos, e);
+        return;
+      }
+    }
   }
 
   // Bytes at the front that hold only complete records.
@@ -295,6 +370,7 @@ Results Stream::Finish() {
   ir.records_seen = s.counters.seen;
   ir.records_matched = s.delivered;
   ir.malformed = s.counters.malformed;
+  ir.bytes_skipped = s.counters.skipped_bytes;
   ir.status = s.aborted ? Status(StatusCode::kAborted) : s.status;
   ResultsAccess::inputs(results).push_back(std::move(ir));
   if (!s.aborted) {

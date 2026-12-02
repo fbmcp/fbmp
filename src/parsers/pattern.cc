@@ -70,6 +70,33 @@ class PatternParser final : public LineParser<PatternParser> {
     return Run(line, nullptr, 0);
   }
 
+  // A field between two literals: a record whose field equals `value` has
+  // the literals right around it, since a field ends at the first match of
+  // the literal after it.
+  std::string RequiredContext(std::string_view attr,
+                              std::string_view value) const override {
+    size_t at = steps_.size();
+    for (size_t i = 0; i < steps_.size(); ++i) {
+      const Step& s = steps_[i];
+      if (s.kind != Step::Kind::kField || s.skip || s.attr != attr) continue;
+      if (at != steps_.size()) return {};  // The key appears twice.
+      at = i;
+    }
+    if (at == steps_.size()) return {};
+    std::string out;
+    if (at > 0 && steps_[at - 1].kind == Step::Kind::kLiteral) {
+      out = steps_[at - 1].literal;
+    }
+    out.append(value);
+    if (at + 1 < steps_.size() && steps_[at + 1].kind == Step::Kind::kLiteral) {
+      if (value.find(steps_[at + 1].literal) != std::string_view::npos) {
+        return {};  // Such a field would have ended inside the value.
+      }
+      out.append(steps_[at + 1].literal);
+    }
+    return out.size() > value.size() ? out : std::string{};
+  }
+
   bool ParseRecord(const RecordText& r, const Block& b,
                    RecordSink& sink) const {
     return Run(r.raw, &sink, b.spec->default_year);

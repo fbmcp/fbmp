@@ -123,6 +123,24 @@ TEST(PatternParserTest, AttributesSkipAndSpaces) {
   EXPECT_EQ(v.timestamp_ns(), kBase * kSec);
 }
 
+// The literals around a field make the prefilter's literal: "<T>11</T>"
+// instead of "11", which a timestamp also contains.
+TEST(PatternParserTest, RequiredContextIsTheFieldWithItsLiterals) {
+  PatternOptions o;
+  o.pattern = "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R><T>%{level}</T>%{detail}";
+  Result<std::unique_ptr<Parser>> p = MakePatternParser(o);
+  ASSERT_TRUE(p.ok());
+  EXPECT_EQ((*p)->RequiredContext("level", "11"), "</R><T>11</T>");
+  EXPECT_EQ((*p)->RequiredContext("detail", "x"), "</T>x");
+  EXPECT_EQ((*p)->RequiredContext("nope", "11"), "");
+  // A value holding the closing literal can never be the field's whole value.
+  EXPECT_EQ((*p)->RequiredContext("level", "1</T>1"), "");
+  o.pattern = "%{a} %{b}";
+  p = MakePatternParser(o);
+  ASSERT_TRUE(p.ok());
+  EXPECT_EQ((*p)->RequiredContext("a", "x"), "");  // Spaces are not literal.
+}
+
 TEST(PatternParserTest, BadTemplates) {
   PatternOptions o;
   o.pattern = "%{a}%{b}";

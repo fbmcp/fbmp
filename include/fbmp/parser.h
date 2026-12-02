@@ -233,6 +233,17 @@ class FBMP_API Parser {
   // Parses every record of the block into `sink`. One call covers many
   // records, so the virtual call is paid once per block, not per line.
   virtual void ParseBlock(const Block& block, RecordSink& sink) const = 0;
+
+  // Text every record whose attribute `attr` equals `value` must contain,
+  // longer than `value` itself: the value with the literal text the format
+  // always puts around it (a pattern's "<T>" and "</T>"). The SIMD prefilter
+  // then skips records without it before they are parsed. "" when unknown.
+  virtual std::string RequiredContext(std::string_view attr,
+                                      std::string_view value) const {
+    (void)attr;
+    (void)value;
+    return {};
+  }
 };
 
 // What LineParser::ParseRecord found.

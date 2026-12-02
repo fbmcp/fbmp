@@ -127,7 +127,7 @@ size_t MinLen(const Req& r) {
   return m;
 }
 
-Req Required(const Tmp& t, const ParserCaps& caps) {
+Req Required(const Tmp& t, const ParserCaps& caps, const Parser* parser) {
   Req r;
   if (t.src != nullptr) {
     if (t.negate) return r;
@@ -141,6 +141,11 @@ Req Required(const Tmp& t, const ParserCaps& caps) {
       r.ok = true;
       r.lits = {n.value};
       r.ci = n.text_case == Case::kInsensitive;
+      if (parser != nullptr && n.op == TextOp::kEquals && !r.ci &&
+          n.where.kind() == FieldRef::Kind::kAttribute) {
+        std::string ctx = parser->RequiredContext(n.where.key(), n.value);
+        if (!ctx.empty() && FieldLiteralSafe(ctx, caps)) r.lits = {std::move(ctx)};
+      }
       return r;
     }
     if (n.kind == Kind::kRegex) {
@@ -161,7 +166,7 @@ Req Required(const Tmp& t, const ParserCaps& caps) {
   if (t.kind == Kind::kAnd) {
     // Any child's requirement holds for the AND: take the most selective.
     for (const Tmp& k : t.kids) {
-      Req c = Required(k, caps);
+      Req c = Required(k, caps, parser);
       if (!c.ok) continue;
       if (!r.ok || c.lits.size() < r.lits.size() ||
           (c.lits.size() == r.lits.size() && MinLen(c) > MinLen(r))) {
@@ -173,7 +178,7 @@ Req Required(const Tmp& t, const ParserCaps& caps) {
   // OR: every child must require something; the union is required.
   r.ok = true;
   for (const Tmp& k : t.kids) {
-    Req c = Required(k, caps);
+    Req c = Required(k, caps, parser);
     if (!c.ok) return Req{};
     r.ci = r.ci || c.ci;
     for (std::string& s : c.lits) r.lits.push_back(std::move(s));
@@ -313,7 +318,8 @@ CompiledFilter::CompiledFilter(CompiledFilter&&) noexcept = default;
 CompiledFilter& CompiledFilter::operator=(CompiledFilter&&) noexcept = default;
 
 Result<CompiledFilter> CompiledFilter::Compile(const Filter& filter,
-                                               const ParserCaps& caps) {
+                                               const ParserCaps& caps,
+                                               const Parser* parser) {
   CompiledFilter cf;
   if (filter.is_all()) return cf;
   Tmp root;
@@ -367,7 +373,7 @@ Result<CompiledFilter> CompiledFilter::Compile(const Filter& filter,
   fl.Add(root);
   if (!fl.status.ok()) return fl.status;
 
-  Req req = Required(root, caps);
+  Req req = Required(root, caps, parser);
   if (req.ok && !req.lits.empty()) {
     cf.literals_ = std::move(req.lits);
     cf.literals_ci_ = req.ci;

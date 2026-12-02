@@ -78,10 +78,12 @@ TEST(CapiTest, InputCounters) {
   ASSERT_NE(r, nullptr);
   ASSERT_EQ(fbmp_results_input_count(r), 1u);
   EXPECT_EQ(fbmp_results_input_bytes(r, 0), size);
-  EXPECT_EQ(fbmp_results_input_seen(r, 0), 5u);
+  // The prefilter skips the lines without "x" before they are parsed, as for
+  // whole inputs: they count as skipped bytes, not as records seen.
+  EXPECT_EQ(fbmp_results_input_seen(r, 0), 2u);
   EXPECT_EQ(fbmp_results_input_matched(r, 0), 2u);
   EXPECT_EQ(fbmp_results_input_malformed(r, 0), 0u);
-  EXPECT_EQ(fbmp_results_input_bytes_skipped(r, 0), 0u);
+  EXPECT_EQ(fbmp_results_input_bytes_skipped(r, 0), 6u);
   EXPECT_EQ(fbmp_results_input_seen(r, 1), 0u);  // Bad index.
   EXPECT_EQ(fbmp_results_input_bytes(nullptr, 0), 0u);
   fbmp_results_destroy(r);

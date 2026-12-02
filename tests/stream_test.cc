@@ -77,6 +77,35 @@ TEST(StreamTest, RandomPiecesMatchOneBuffer) {
   }
 }
 
+// An equality on a pattern field feeds the prefilter "[WARN]", not "WARN",
+// and a stream parses only the records around each hit. The records must be
+// exactly those of a full parse, in pieces of any size.
+TEST(StreamTest, FieldContextPrefilterMatchesFullParse) {
+  Context ctx(ContextOptions{2});
+  const std::string log = test::MakePatternLog(5000, 6);
+  for (const Filter& f : {Filter::AttrEquals("level", "WARN"),
+                          Filter::AttrEquals("level", "ERROR") ||
+                              Filter::AttrEquals("level", "WARN"),
+                          Filter::AttrEquals("thread", "no-such-thread")}) {
+    Session s = Make(ctx, "pattern", {{"pattern", test::kPattern}}, f);
+    // Wrapped so no literal can be found: no prefilter at all.
+    Session plain = Make(ctx, "pattern", {{"pattern", test::kPattern}},
+                         f || Filter::TimeRange(0, 1));
+    const std::string expected = Dump(plain.ParseBytes(Bytes(log)));
+    std::mt19937 rng(3);
+    for (size_t max_piece : {size_t{97}, size_t{4096}, size_t{1} << 20}) {
+      const Results r = Feed(s, log, rng, max_piece);
+      ASSERT_TRUE(r.ok());
+      EXPECT_EQ(Dump(r), expected) << "piece<=" << max_piece;
+    }
+  }
+  Session warn = Make(ctx, "pattern", {{"pattern", test::kPattern}},
+                      Filter::AttrEquals("level", "WARN"));
+  std::mt19937 rng(4);
+  const Results r = Feed(warn, log, rng, 4096);
+  EXPECT_GT(r.inputs()[0].bytes_skipped, log.size() / 2);
+}
+
 TEST(StreamTest, FilterAndProvenance) {
   Context ctx(ContextOptions{1});
   const std::string log = test::MakePatternLog(2000, 4);

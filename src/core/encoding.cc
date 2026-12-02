@@ -5,6 +5,11 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#if defined(__aarch64__) || defined(__ARM_NEON)
+#include <arm_neon.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace fbmp::internal {
 
@@ -67,6 +72,33 @@ size_t ConvertUnits(const uint8_t* src, size_t n, bool last, uint8_t* dst,
   size_t i = 0;
   size_t o = 0;
   while (i + 2 <= n) {
+#if defined(__aarch64__) || defined(__ARM_NEON)
+    // Fastest path: sixteen ASCII code units at once (as simdutf does). Only
+    // little-endian input, the common case (Windows logs).
+    if constexpr (!kBigEndian && std::endian::native == std::endian::little) {
+      while (i + 32 <= n) {
+        const uint16x8_t a = vreinterpretq_u16_u8(vld1q_u8(src + i));
+        const uint16x8_t b = vreinterpretq_u16_u8(vld1q_u8(src + i + 16));
+        if (vmaxvq_u16(vorrq_u16(a, b)) >= 0x80) break;
+        if (kWrite) vst1q_u8(dst + o, vcombine_u8(vmovn_u16(a), vmovn_u16(b)));
+        o += 16;
+        i += 32;
+      }
+    }
+#elif defined(__SSE2__)
+    if constexpr (!kBigEndian && std::endian::native == std::endian::little) {
+      const __m128i high = _mm_set1_epi16(static_cast<short>(0xFF80));
+      while (i + 32 <= n) {
+        const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
+        const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i + 16));
+        const __m128i any = _mm_and_si128(_mm_or_si128(a, b), high);
+        if (_mm_movemask_epi8(_mm_cmpeq_epi16(any, _mm_setzero_si128())) != 0xFFFF) break;
+        if (kWrite) _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + o), _mm_packus_epi16(a, b));
+        o += 16;
+        i += 32;
+      }
+    }
+#endif
     // Fast path: four ASCII code units at once. On a little-endian host
     // the mask covers each unit's high byte and bit 7 of its low byte.
     if constexpr (std::endian::native == std::endian::little) {

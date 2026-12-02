@@ -35,8 +35,11 @@ class CompiledFilter {
   CompiledFilter(CompiledFilter&&) noexcept;
   CompiledFilter& operator=(CompiledFilter&&) noexcept;
 
+  // With `parser`, an equality on an attribute feeds the prefilter the
+  // value with its surrounding literals (Parser::RequiredContext).
   static Result<CompiledFilter> Compile(const Filter& filter,
-                                        const ParserCaps& caps);
+                                        const ParserCaps& caps,
+                                        const Parser* parser = nullptr);
 
   bool match_all() const { return nodes_.empty(); }
 

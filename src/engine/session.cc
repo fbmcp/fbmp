@@ -651,7 +651,7 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
   }
   impl->caps = impl->parser->caps();
   Result<internal::CompiledFilter> cf =
-      internal::CompiledFilter::Compile(spec.filter, impl->caps);
+      internal::CompiledFilter::Compile(spec.filter, impl->caps, impl->parser);
   if (!cf.ok()) return cf.status();
   impl->filter = std::move(*cf);
 
