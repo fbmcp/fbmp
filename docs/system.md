@@ -1,9 +1,9 @@
 # The fbmcp system, and where fbmp fits
 
 fbmcp turns archives of log files on many machines into filtered rows and charts in a web portal.
-It is made of six repositories that sit side by side (`../fbme`, `../fbmp`, ...).
+It is made of seven repositories that sit side by side (`../fbme`, `../fbmp`, ...).
 
-## The six parts
+## The seven parts
 
 | Repository | Language | What it does |
 |---|---|---|
@@ -13,8 +13,9 @@ It is made of six repositories that sit side by side (`../fbme`, `../fbmp`, ...)
 | **fbmcp-w** | .NET 10 | The worker ("agent"). It runs a workflow: fbme, then fbmp, then fbmdr, in one process. It has a CLI, an audit trail, and a `serve` mode that takes work from fbmcp-c. |
 | **fbmcp-c** | ASP.NET Core, PostgreSQL | The central server. It hands out work to agents, stores workflow configs, run events, audit copies, and the rows and summaries that agents report. |
 | **daph** | Angular | The portal. It shows charts of the rows and summaries and edits workflows, all through fbmcp-c. |
+| **fbmcp-ai** | ASP.NET Core, C# MCP SDK | AI access. Its MCP server, fbmcp-query, answers questions such as "errors per terminal last week" from fbmcp-c's data. Read-only, keeps no data. |
 
-A seventh repository, `fbmcp-l`, issues the signed license tokens that fbmp and fbme check (see [features/licensing.md](features/licensing.md)).
+A separate repository, `fbmcp-l`, issues the signed license tokens that fbmp and fbme check (see [features/licensing.md](features/licensing.md)).
 
 ## How they talk
 
@@ -28,6 +29,8 @@ flowchart LR
   W -- "HTTPS agent API: config, work, leases, run events, audit" --> C[fbmcp-c]
   R -- "HTTPS ingest API: rows and summaries (http reporter)" --> C
   D[daph portal] -- "HTTPS operator API /api/v1 + event stream" --> C
+  A[fbmcp-query, fbmcp-ai] -- "HTTPS operator API /api/v1, GET only" --> C
+  AI[AI assistants] -- MCP --> A
 ```
 
 - **Libraries.** fbme, fbmp and fbmdr do not know each other. Each has a C API (`include/fbmp/fbmp_c.h` here). fbmcp-w loads all three as native libraries and calls them through P/Invoke (`fbmcp-w/src/Fbmcp.Native/Fbmp/`).
@@ -38,7 +41,8 @@ flowchart LR
   - a file written to a folder → `fbmp_session_parse_files`.
   The same mapping exists in C++ in this repository as an example: `examples/fbme_bridge.h`.
 - **fbmp → fbmdr.** fbmcp-w reads the records from fbmp's results, writes each as one NDJSON line, and feeds the lines to fbmdr.
-- **HTTP.** Only fbmcp-w, fbmdr's `http` reporter and daph make network calls. fbmp makes none.
+- **AI access.** fbmcp-query, the MCP server in fbmcp-ai, only reads fbmcp-c's operator API. It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
+- **HTTP.** Only fbmcp-w, fbmdr's `http` reporter, daph and fbmcp-query make network calls. fbmp makes none.
 
 ## Where fbmp fits
 

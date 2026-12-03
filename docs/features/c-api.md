@@ -56,3 +56,12 @@ This is `tests/capi_smoke.c`, which compiles as C and runs in the test suite.
 
 The C API has collect mode only: there is no batch callback, no `CancelToken`, no `Input::Folder`, no `Input::Decoded`, no projection (`fields`) and no I/O mode.
 A C caller that needs records before a whole input is parsed uses a stream.
+
+## C# binding
+
+`bindings/csharp/Fbmp` is the C# binding of this C API: P/Invoke declarations and safe wrappers (`FbmpContext`, `FbmpSession`, `FbmpResults`, `FbmpFilter`, `FbmpStream`).
+fbmcp-w and fbmcp-ai's fbmp-mcp reference it as a project; it targets .NET 8 or later.
+
+- It loads libfbmp from the file in `FBMP_LIBRARY`, else from `runtimes/<rid>/native/` next to the program, else with .NET's default search (`FbmpLibrary.cs`).
+- The native library is not part of the project: a host builds it with CMake (`-DFBMP_BUILD_SHARED=ON`) and copies it next to the program.
+- The C structs are mirrored by hand. fbmcp-w's ABI tests compare their sizes and field offsets with the C headers.

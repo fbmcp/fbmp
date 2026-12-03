@@ -9,3 +9,7 @@ compile_commands.json
 # .NET build output of examples/csharp.
 examples/csharp/bin/
 examples/csharp/obj/
+
+# .NET build output (bindings/csharp)
+bin/
+obj/

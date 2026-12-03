@@ -48,7 +48,7 @@ macOS ARM64 is the tested platform. The Windows code paths (file mapping, AVX2 k
   - [docs/features/custom-parsers.md](docs/features/custom-parsers.md): your own parser, compiled in, as a plugin, or in another language.
   - [docs/features/limits.md](docs/features/limits.md): threads, memory budget and CPU limit.
   - [docs/features/licensing.md](docs/features/licensing.md): license tokens and checks.
-  - [docs/features/c-api.md](docs/features/c-api.md): the C API.
+  - [docs/features/c-api.md](docs/features/c-api.md): the C API and its C# binding (`bindings/csharp`).
 - Performance:
   - [docs/performance/prefilter.md](docs/performance/prefilter.md): parse only the records that can match.
   - [docs/performance/simd-kernels.md](docs/performance/simd-kernels.md): SIMD kernels and runtime dispatch.
