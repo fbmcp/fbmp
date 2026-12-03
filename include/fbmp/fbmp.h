@@ -43,8 +43,8 @@
 
 namespace fbmp {
 
-inline constexpr int kVersionMajor = 0;
-inline constexpr int kVersionMinor = 1;
+inline constexpr int kVersionMajor = 2;
+inline constexpr int kVersionMinor = 0;
 inline constexpr int kVersionPatch = 0;
 
 FBMP_API std::string_view Version();

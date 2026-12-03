@@ -106,7 +106,7 @@ void fbmp_options_init(fbmp_options* o) {
   o->multiline = 1;
 }
 
-const char* fbmp_version(void) { return "0.1.0"; }
+const char* fbmp_version(void) { return "2.0.0"; }
 
 const char* fbmp_status_name(fbmp_status status) {
   static const char* const kNames[] = {
