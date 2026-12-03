@@ -326,6 +326,11 @@ Stream::~Stream() = default;
 Stream Session::OpenStream(InputInfo info) const {
   auto impl = std::make_unique<Stream::Impl>(impl_);
   impl->info = std::make_shared<InputInfo>(std::move(info));
+  if (Status lic = license::CheckCachedLicense(impl_->ctx->license);
+      !lic.ok()) {
+    impl->status = lic;
+    impl->action = Action::kStopAll;
+  }
   return Stream(std::move(impl));
 }
 

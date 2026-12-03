@@ -94,7 +94,23 @@ typedef struct fbmp_context_options {
   int max_cpu_percent;    /* 1-100; 0 means 100. */
   int memory_budget_percent;  /* 1-100; 0 means 75. */
   uint64_t max_memory_budget; /* 0 means 16 GB. */
+  const char* license_path;   /* Optional explicit license file path (UTF-8). */
+  const char* license_text;   /* Optional raw FBM1 token text (UTF-8). */
 } fbmp_context_options;
+
+typedef struct fbmp_license_info {
+  uint32_t size;
+  int32_t state;         /* fbmp_license_state */
+  int32_t usable;        /* Non-zero when valid, expiring soon, or in grace. */
+  int32_t in_grace;      /* Non-zero during grace period. */
+  int32_t expiring_soon; /* Non-zero within warn_days of expiration. */
+  int32_t status;        /* FBMP_OK or FBMP_LICENSE_*. */
+  int32_t max_major;
+  int64_t expires_at;    /* UTC epoch seconds; 0 = perpetual. */
+  int64_t grace_ends_at; /* UTC epoch seconds; 0 = none/perpetual. */
+  char customer[128];
+  char license_id[64];
+} fbmp_license_info;
 
 FBMP_API void fbmp_context_options_init(fbmp_context_options* options);
 /* options may be NULL (all defaults). */
@@ -104,6 +120,10 @@ FBMP_API fbmp_context* fbmp_context_create_with(
 FBMP_API int fbmp_context_threads(const fbmp_context* ctx);
 FBMP_API uint64_t fbmp_context_memory_budget(const fbmp_context* ctx);
 FBMP_API int fbmp_context_max_cpu_percent(const fbmp_context* ctx);
+FBMP_API fbmp_status fbmp_context_license_info(const fbmp_context* ctx,
+                                               fbmp_license_info* out);
+FBMP_API fbmp_status fbmp_verify_license(const char* token,
+                                         fbmp_license_info* out);
 FBMP_API void fbmp_context_destroy(fbmp_context* ctx);
 
 /* Filters. Combinators copy their arguments; destroy every filter. */

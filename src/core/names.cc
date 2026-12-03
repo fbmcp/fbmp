@@ -37,6 +37,12 @@ std::string_view StatusCodeName(StatusCode code) {
       return "Aborted";
     case StatusCode::kDecoderFailed:
       return "DecoderFailed";
+    case StatusCode::kLicenseMissing:
+      return "LicenseMissing";
+    case StatusCode::kLicenseInvalid:
+      return "LicenseInvalid";
+    case StatusCode::kLicenseExpired:
+      return "LicenseExpired";
   }
   return "Unknown";
 }

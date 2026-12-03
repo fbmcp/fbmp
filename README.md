@@ -2,67 +2,24 @@
 
 # fbmp
 
-fbmp is a fast bare metal parser for log files. It is a C++20 library (with a C API) that reads logs of any format and returns every record in one unified shape. On the way, it filters with predicates that you combine.
+fbmp is a fast bare metal parser for log files: a C++20 library with a C API.
+It reads logs of any format (pattern templates, JSONL, syslog, logfmt, CSV, or your own parser) and returns every record in one shape: a timestamp plus key-value attributes.
+On the way it keeps only the records that pass a filter, using a SIMD search to skip records that cannot match.
 
-## Features
-
-- **Parsers:** `lines`, `pattern` (grok-like templates, multi-line stack traces), `jsonl`, `syslog` (RFC 5424 and 3164), `logfmt`, `csv` (TSV too, with `delimiter=tab`).
-- **Inputs:** plain files and folders, bytes in memory, byte ranges in an archive, deflate-compressed ranges, a caller's decoder, and streams fed piece by piece. Together these cover every output mode of [fbme](../fbme).
-- **Encodings:** UTF-8 and UTF-16 (LE/BE), detected from the BOM or the bytes. UTF-16 is turned into UTF-8 before parsing. See [Text encodings](docs/quickstart.md#text-encodings-utf-8-and-utf-16).
-- **Your own format:** write a parser with the `LineParser<T>` helper, in three ways: in your own C++ code, compiled into the fbmp library from a folder of its own (`FBMP_EXTRA_PARSERS`), or as a plugin file (`.dll` / `.dylib` / `.so`) loaded next to a released fbmp. Plugins use a stable C ABI, so any compiler or language can build them. A parser can also be written in C# (or another language) and registered from a running application ([example](examples/csharp)). See [docs/writing-parsers.md](docs/writing-parsers.md).
-- **Limits:** a CPU limit (`max_cpu_percent`) and a RAM-aware memory budget on the `Context`. See [CPU and memory limits](docs/quickstart.md#cpu-and-memory-limits).
-
-The Windows code paths (file mapping, AVX2 kernels) have not been compiled or run yet.
+In the fbmcp system it is the parse stage that fbmcp-w runs between fbme (extract) and fbmdr (report); see [docs/system.md](docs/system.md).
 
 ```cpp
 fbmp::Context ctx;
 auto session = fbmp::Session::Create(ctx, {
     .parser_name = "pattern",
     .parser_config = {{"pattern", "%{ts:iso8601} [%{level}] %{thread} %{logger}: %{msg}"}},
-    .filter = (fbmp::Filter::AttrEquals("level", "WARN") ||
-               fbmp::Filter::AttrEquals("level", "ERROR")) &&
-              fbmp::Filter::Contains("timeout"),
+    .filter = fbmp::Filter::AttrEquals("level", "ERROR") && fbmp::Filter::Contains("timeout"),
 });
 fbmp::Results results = session->Parse({fbmp::Input::File("app.log")});
-for (fbmp::RecordView r : results) {
-  // r.timestamp_ns(), r.attribute("level"), r.attribute("msg"),
-  // r.attributes(), r.raw(), r.line_number(), r.input().inner_path ...
-}
+for (fbmp::RecordView r : results) { /* r.timestamp_ns(), r.attribute("msg"), r.line_number() */ }
 ```
 
-## The unified record
-
-Every record has the same shape: a timestamp, plus a key-value list built by the parser. The timestamp is fixed because ordering and time ranges need it in every format. fbmp defines no other fields. Each parser decides which keys it writes, and the client receives them as the record's key-value list.
-
-| Part | Meaning |
-|---|---|
-| `timestamp_ns` + flags | Nanoseconds since 1970 (UTC). Flags say whether there is a time, a zone, or an inferred year. |
-| `attributes` | The key-value list the parser built, for example `level`, `msg`, `Owner`, `FunctionName`. Each parser documents its keys in [`include/fbmp/parsers.h`](include/fbmp/parsers.h). |
-| `raw`, `byte_offset`, `line_number`, `input` | The record as written, and where it is. |
-| flags | Whether the record was malformed or truncated. |
-
-Read the list with `r.attributes()`, or look up one key with `r.attribute(key)`, which gives `""` if the parser did not write that key.
-
-## Speed
-
-These are `fbmp_bench 128` numbers on an Apple M4, 128 MB of generated log per format, read from the page cache.
-
-| Workload | 1 core | 4 P-cores |
-|---|---|---|
-| Newline-count kernel (in memory) | 54 GB/s | |
-| Selective filter `Contains("deadlock")` (0.5% match) | **10.0 GB/s** | 19.1 GB/s |
-| `rg -c -F deadlock` on the same file | 7.1 GB/s | |
-| Level filter `AttrEquals("level", "ERROR")` (17% match) | 2.96 GB/s | 8.4 GB/s |
-| `pattern`, full parse, keep all | 1.38 GB/s (12.5 M rec/s) | 4.2 GB/s |
-| `logfmt`, full parse | 1.23 GB/s | 4.0 GB/s |
-| `jsonl`, full parse | 1.28 GB/s | 4.3 GB/s |
-| `syslog`, full parse | 1.62 GB/s | 4.8 GB/s |
-| `csv`, full parse | 1.56 GB/s | 4.6 GB/s |
-| `lines`, build each record then drop it | 6.9 GB/s | 15.4 GB/s |
-
-The selective filter is fast because fbmp searches the raw bytes with SIMD first. Only the records around a hit are parsed. [docs/architecture.md](docs/architecture.md) explains this and the other techniques, and where they come from (llama.cpp/ggml, simdjson, ripgrep, Hyperscan).
-
-## Build
+## Build, test, run
 
 ```sh
 cmake --preset release
@@ -70,16 +27,36 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-You need CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). GoogleTest is downloaded at configure time, for tests only. PCRE2 is optional, for `Filter::Regex` (`brew install pcre2`). When fbme's sources are next to this folder (`../fbme`), the fbme bridge examples and tests are built too.
-
+You need CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). GoogleTest is downloaded at configure time, for tests only. PCRE2 is optional, for regex filters (`brew install pcre2`). When `../fbme` exists, the fbme bridge examples and tests are built too.
 Other presets: `debug`, `asan`, `tsan`, `fuzz`, `pgo-gen` / `pgo-use`.
 
-## Docs
+Parsing needs a license token (`FBMP_LICENSE`, `FBMP_LICENSE_FILE` or `fbmp.lic`); the tests set a test token themselves. See [docs/features/licensing.md](docs/features/licensing.md).
 
-- [docs/quickstart.md](docs/quickstart.md): parsers and their settings, filters, every input kind, streams, callbacks, using fbmp with fbme, writing your own parser, the C API.
-- [docs/writing-parsers.md](docs/writing-parsers.md): your own parser, in your code, compiled into fbmp, or as a plugin file.
-- [docs/configuration.md](docs/configuration.md): what a parsed record looks like, and a worked example for every setting (log file → config → records returned) for each parser, filters, inputs, streams and the C API.
-- [docs/architecture.md](docs/architecture.md): how fbmp works inside, and which tricks were taken from which library.
+macOS ARM64 is the tested platform. The Windows code paths (file mapping, AVX2 kernels) have a CI job but have not been verified.
+
+## Documentation
+
+- [docs/system.md](docs/system.md): the fbmcp system and where fbmp fits.
+- [docs/architecture.md](docs/architecture.md): the modules of fbmp and how they connect.
+- [docs/data-flow.md](docs/data-flow.md): one log file followed from bytes to records.
+- Features:
+  - [docs/features/record.md](docs/features/record.md): the unified record, batches and results.
+  - [docs/features/parsers.md](docs/features/parsers.md): the built-in parsers and their settings.
+  - [docs/features/filters.md](docs/features/filters.md): filters and how they are compiled.
+  - [docs/features/inputs.md](docs/features/inputs.md): input kinds, encodings, collect and callback delivery.
+  - [docs/features/streams.md](docs/features/streams.md): inputs fed piece by piece.
+  - [docs/features/custom-parsers.md](docs/features/custom-parsers.md): your own parser, compiled in, as a plugin, or in another language.
+  - [docs/features/limits.md](docs/features/limits.md): threads, memory budget and CPU limit.
+  - [docs/features/licensing.md](docs/features/licensing.md): license tokens and checks.
+  - [docs/features/c-api.md](docs/features/c-api.md): the C API.
+- Performance:
+  - [docs/performance/prefilter.md](docs/performance/prefilter.md): parse only the records that can match.
+  - [docs/performance/simd-kernels.md](docs/performance/simd-kernels.md): SIMD kernels and runtime dispatch.
+  - [docs/performance/parallelism.md](docs/performance/parallelism.md): slices, the thread pool and in-order delivery.
+  - [docs/performance/memory.md](docs/performance/memory.md): zero copy, no allocation per record, bounded memory.
+  - [docs/performance/parsers.md](docs/performance/parsers.md): how each parser is fast.
+  - [docs/performance/build.md](docs/performance/build.md): compiler settings and PGO.
+  - [docs/performance/benchmarks.md](docs/performance/benchmarks.md): the benchmark harness and its numbers.
 
 ## License
 

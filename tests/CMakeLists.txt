@@ -19,6 +19,7 @@ add_executable(fbmp_tests
   engine_test.cc
   filter_test.cc
   inputs_test.cc
+  license_test.cc
   parsers_test.cc
   plugin_test.cc
   registry_test.cc
@@ -74,5 +75,19 @@ target_compile_definitions(fbmp_tests PRIVATE
   FBMP_TEST_FUTURE_ABI_PLUGIN="$<TARGET_FILE:fbmp_future_abi>"
   FBMP_TEST_GOOD_PLUGIN_DIR="$<TARGET_FILE_DIR:fbmp_colon>")
 
+file(READ "${PROJECT_SOURCE_DIR}/testdata/license/vectors.json" FBMP_VECTORS_JSON)
+string(JSON FBMP_CASES_LEN LENGTH "${FBMP_VECTORS_JSON}" "cases")
+math(EXPR FBMP_CASES_LAST "${FBMP_CASES_LEN} - 1")
+set(FBMP_TEST_PERPETUAL_LICENSE "")
+foreach(idx RANGE 0 ${FBMP_CASES_LAST})
+  string(JSON case_name GET "${FBMP_VECTORS_JSON}" "cases" ${idx} "name")
+  if(case_name STREQUAL "valid_perpetual")
+    string(JSON FBMP_TEST_PERPETUAL_LICENSE GET "${FBMP_VECTORS_JSON}" "cases" ${idx} "token")
+    break()
+  endif()
+endforeach()
+
 include(GoogleTest)
-gtest_discover_tests(fbmp_tests DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(fbmp_tests
+  DISCOVERY_MODE PRE_TEST
+  PROPERTIES ENVIRONMENT "FBMP_LICENSE=${FBMP_TEST_PERPETUAL_LICENSE}")

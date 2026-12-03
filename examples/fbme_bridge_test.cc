@@ -195,4 +195,23 @@ TEST_F(BridgeTest, FbmpCanStopFbme) {
   EXPECT_GT(cancelled, 0u);  // fbme stopped before the other files.
 }
 
+TEST(BridgeLicenseIsolationTest, ModulesRejectEachOthersLicenses) {
+  const char* p_tok = std::getenv("FBMP_LICENSE");
+  const char* e_tok = std::getenv("FBME_LICENSE");
+  ASSERT_NE(p_tok, nullptr);
+  ASSERT_NE(e_tok, nullptr);
+
+  fbme::ContextOptions e_with_p;
+  e_with_p.license_text = p_tok;
+  fbme::Context bad_ectx(e_with_p);
+  EXPECT_EQ(bad_ectx.license_status().code(),
+            fbme::StatusCode::kLicenseInvalid);
+
+  fbmp::ContextOptions p_with_e;
+  p_with_e.license_text = e_tok;
+  fbmp::Context bad_pctx(p_with_e);
+  EXPECT_EQ(bad_pctx.license_status().code(),
+            fbmp::StatusCode::kLicenseInvalid);
+}
+
 }  // namespace

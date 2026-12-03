@@ -17,6 +17,7 @@
 
 #include "fbmp/fbmp.h"
 #include "src/engine/filter_compile.h"
+#include "src/license/license.h"
 #include "src/platform/thread_pool.h"
 #include "src/simd/simd.h"
 
@@ -96,8 +97,10 @@ ContextLimits ResolveContext(const ContextOptions& options, const CpuInfo& cpu);
 
 // Context internals.
 struct ContextCore {
-  explicit ContextCore(const ContextLimits& limits);
+  explicit ContextCore(const ContextLimits& limits,
+                       license::VerifiedLicense lic = {});
   ContextLimits limits;
+  license::VerifiedLicense license;
   ThreadPool pool;
   SimdLevel simd;
   CountByteFn count_byte;
@@ -302,7 +305,9 @@ int CurrentYear();
 namespace fbmp {
 
 struct Context::Impl : internal::ContextCore {
-  explicit Impl(const internal::ContextLimits& limits) : ContextCore(limits) {}
+  explicit Impl(const internal::ContextLimits& limits,
+                license::VerifiedLicense lic = {})
+      : ContextCore(limits, std::move(lic)) {}
 };
 
 struct Session::Impl : internal::SessionCore {};

@@ -11,6 +11,13 @@ int fbmp_capi_smoke(void) {
       "ts=1 level=warn msg=hello user=bob\n"
       "ts=2 level=info msg=quiet\n";
   fbmp_context* ctx = fbmp_context_create(1);
+  fbmp_license_info lic;
+  memset(&lic, 0, sizeof(lic));
+  lic.size = sizeof(lic);
+  if (fbmp_context_license_info(ctx, &lic) != FBMP_OK || !lic.usable) {
+    fbmp_context_destroy(ctx);
+    return 99;
+  }
   fbmp_filter* level = fbmp_filter_attribute("level", 1, "warn", 4, 0);
   fbmp_options opts;
   fbmp_options_init(&opts);

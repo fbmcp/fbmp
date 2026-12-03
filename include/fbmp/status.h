@@ -29,6 +29,9 @@ enum class StatusCode : uint8_t {
   kCancelled,         // Stopped by a CancelToken or a callback.
   kAborted,           // Stream::Abort() was called.
   kDecoderFailed,     // A Decoder callback returned an error; detail: its code.
+  kLicenseMissing,
+  kLicenseInvalid,
+  kLicenseExpired,
 };
 
 // Short, stable name of a code, for example "Truncated".

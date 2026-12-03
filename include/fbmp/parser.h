@@ -38,7 +38,7 @@
 // repository, or in an application that links fbmp with the same compiler).
 // A parser in its own plugin file (.dll / .dylib / .so) uses the C ABI in
 // fbmp/plugin.h instead, most easily through fbmp/plugin_sdk.h, and is
-// loaded with Registry::LoadPlugin(). See docs/writing-parsers.md.
+// loaded with Registry::LoadPlugin(). See docs/features/custom-parsers.md.
 
 #ifndef FBMP_INCLUDE_FBMP_PARSER_H_
 #define FBMP_INCLUDE_FBMP_PARSER_H_

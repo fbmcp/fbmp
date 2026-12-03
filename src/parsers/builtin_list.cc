@@ -8,7 +8,7 @@
 //
 // Parsers outside src/parsers/ are added with the CMake option
 // FBMP_EXTRA_PARSERS. CMake writes the two .inc files below from each
-// parser folder's parser.cmake (see docs/writing-parsers.md), so adding one
+// parser folder's parser.cmake (see docs/features/custom-parsers.md), so adding one
 // needs no change to this file.
 
 #include "src/parsers/builtin.h"

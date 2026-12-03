@@ -96,8 +96,10 @@ ContextLimits ResolveContext(const ContextOptions& options,
   return l;
 }
 
-ContextCore::ContextCore(const ContextLimits& limits)
+ContextCore::ContextCore(const ContextLimits& limits,
+                         license::VerifiedLicense lic)
     : limits(limits),
+      license(std::move(lic)),
       pool(limits.threads, limits.busy_cores),
       simd(DetectSimdLevel()),
       count_byte(GetCountByte(simd)) {
@@ -612,7 +614,9 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
 
 Context::Context(ContextOptions options)
     : impl_(std::make_unique<Impl>(
-          internal::ResolveContext(options, internal::GetCpuInfo()))) {}
+          internal::ResolveContext(options, internal::GetCpuInfo()),
+          license::ResolveAndVerify(options.license_text,
+                                    options.license_path))) {}
 
 Context::~Context() = default;
 
@@ -626,6 +630,32 @@ std::string_view Context::simd() const {
   return internal::SimdLevelName(impl_->simd);
 }
 
+LicenseInfo Context::license_info() const {
+  LicenseInfo info = impl_->license.info;
+  const Status current = license::CheckCachedLicense(impl_->license);
+  if (!current.ok() && info.usable) {
+    info.state = LicenseState::kExpired;
+    info.usable = false;
+    info.in_grace = false;
+    info.expiring_soon = false;
+    info.status = current;
+  }
+  return info;
+}
+
+Status Context::license_status() const {
+  return license::CheckCachedLicense(impl_->license);
+}
+
+LicenseInfo VerifyLicense(std::string_view token) {
+  const std::vector<license::PublicKeyEntry> keys =
+      license::DefaultPublicKeys();
+  return license::VerifyToken(token, "fbmp", kVersionMajor, keys,
+                              license::CurrentUnixSeconds(),
+                              license::BuildEpochUnix(), license::RevokedJtis())
+      .info;
+}
+
 // ---------------------------------------------------------------------------
 // Session
 // ---------------------------------------------------------------------------
@@ -636,6 +666,10 @@ Session& Session::operator=(Session&&) noexcept = default;
 Session::~Session() = default;
 
 Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
+  if (Status lic = license::CheckCachedLicense(ctx.impl()->license);
+      !lic.ok()) {
+    return lic;
+  }
   auto impl = std::make_shared<Impl>();
   impl->ctx = ctx.impl();
   if (spec.parser != nullptr) {
@@ -679,16 +713,34 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
 }
 
 Results Session::Parse(std::vector<Input> inputs) const {
+  if (Status lic = license::CheckCachedLicense(impl_->ctx->license);
+      !lic.ok()) {
+    Results r;
+    ResultsAccess::status(r) = lic;
+    return r;
+  }
   return internal::RunParse(*impl_, std::move(inputs), true);
 }
 
 Results Session::Parse(Input input) const {
+  if (Status lic = license::CheckCachedLicense(impl_->ctx->license);
+      !lic.ok()) {
+    Results r;
+    ResultsAccess::status(r) = lic;
+    return r;
+  }
   std::vector<Input> v;
   v.push_back(std::move(input));
   return internal::RunParse(*impl_, std::move(v), true);
 }
 
 Results Session::ParseBytes(ByteView data, InputInfo info) const {
+  if (Status lic = license::CheckCachedLicense(impl_->ctx->license);
+      !lic.ok()) {
+    Results r;
+    ResultsAccess::status(r) = lic;
+    return r;
+  }
   Input in = Input::Memory(info.name, data);
   in.Id(info.source_id)
       .Container(std::move(info.container))

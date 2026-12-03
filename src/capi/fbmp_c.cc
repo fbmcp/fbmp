@@ -4,7 +4,9 @@
 
 #include "fbmp/fbmp_c.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <new>
 #include <string>
 #include <vector>
@@ -20,6 +22,10 @@ static_assert(sizeof(fbmp_attr_span) == sizeof(fbmp::Attribute));
 static_assert(offsetof(fbmp_attr_span, key) == offsetof(fbmp::Attribute, key));
 static_assert(offsetof(fbmp_attr_span, value) ==
               offsetof(fbmp::Attribute, value));
+static_assert(FBMP_LICENSE_EXPIRED ==
+              static_cast<int>(fbmp::StatusCode::kLicenseExpired));
+static_assert(FBMP_LICENSE_STATE_EXPIRED ==
+              static_cast<int>(fbmp::LicenseState::kExpired));
 
 struct fbmp_context {
   fbmp::Context ctx;
@@ -50,6 +56,26 @@ namespace {
 
 fbmp_status ToC(const fbmp::Status& s) {
   return static_cast<fbmp_status>(s.code());
+}
+
+void CopyCString(char* dst, size_t dst_size, std::string_view src) {
+  if (dst_size == 0) return;
+  const size_t n = std::min(src.size(), dst_size - 1);
+  if (n > 0) std::memcpy(dst, src.data(), n);
+  dst[n] = '\0';
+}
+
+void ToCLicenseInfo(const fbmp::LicenseInfo& info, fbmp_license_info& c) {
+  c.state = static_cast<int32_t>(info.state);
+  c.usable = info.usable ? 1 : 0;
+  c.in_grace = info.in_grace ? 1 : 0;
+  c.expiring_soon = info.expiring_soon ? 1 : 0;
+  c.status = ToC(info.status);
+  c.max_major = info.max_major;
+  c.expires_at = info.expires_at;
+  c.grace_ends_at = info.grace_ends_at;
+  CopyCString(c.customer, sizeof(c.customer), info.customer);
+  CopyCString(c.license_id, sizeof(c.license_id), info.license_id);
 }
 
 fbmp_str Str(std::string_view v) { return fbmp_str{v.data(), v.size()}; }
@@ -84,10 +110,12 @@ const char* fbmp_version(void) { return "0.1.0"; }
 
 const char* fbmp_status_name(fbmp_status status) {
   static const char* const kNames[] = {
-      "Ok",           "InvalidArgument", "NotFound",  "OutOfMemory",
-      "Io",           "Truncated",       "Corrupt",   "ChecksumMismatch",
-      "Unsupported",  "LimitExceeded",   "Cancelled", "Aborted",
-      "DecoderFailed"};
+      "Ok",             "InvalidArgument", "NotFound",
+      "OutOfMemory",    "Io",              "Truncated",
+      "Corrupt",        "ChecksumMismatch","Unsupported",
+      "LimitExceeded",  "Cancelled",       "Aborted",
+      "DecoderFailed",  "LicenseMissing",  "LicenseInvalid",
+      "LicenseExpired"};
   const unsigned i = static_cast<unsigned>(status);
   return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "Unknown";
 }
@@ -113,6 +141,8 @@ fbmp_context* fbmp_context_create_with(const fbmp_context_options* options) {
   o.max_cpu_percent = c.max_cpu_percent;
   o.memory_budget_percent = c.memory_budget_percent;
   o.max_memory_budget = c.max_memory_budget;
+  if (c.license_path != nullptr) o.license_path = c.license_path;
+  if (c.license_text != nullptr) o.license_text = c.license_text;
   return new (std::nothrow) fbmp_context(o);
 }
 
@@ -124,6 +154,30 @@ uint64_t fbmp_context_memory_budget(const fbmp_context* ctx) {
 
 int fbmp_context_max_cpu_percent(const fbmp_context* ctx) {
   return ctx->ctx.max_cpu_percent();
+}
+
+fbmp_status fbmp_context_license_info(const fbmp_context* ctx,
+                                      fbmp_license_info* out) {
+  if (ctx == nullptr || out == nullptr) return FBMP_INVALID_ARGUMENT;
+  fbmp_license_info c = {};
+  const size_t n = std::min<size_t>(out->size, sizeof(c));
+  c.size = out->size;
+  ToCLicenseInfo(ctx->ctx.license_info(), c);
+  std::memcpy(out, &c, n);
+  return FBMP_OK;
+}
+
+fbmp_status fbmp_verify_license(const char* token, fbmp_license_info* out) {
+  if (out == nullptr) return FBMP_INVALID_ARGUMENT;
+  fbmp_license_info c = {};
+  const size_t n = std::min<size_t>(out->size, sizeof(c));
+  c.size = out->size;
+  ToCLicenseInfo(
+      fbmp::VerifyLicense(token != nullptr ? std::string_view(token)
+                                           : std::string_view()),
+      c);
+  std::memcpy(out, &c, n);
+  return FBMP_OK;
 }
 
 void fbmp_context_destroy(fbmp_context* ctx) { delete ctx; }

@@ -1,7 +1,7 @@
 // Author: Ioannis Brant-Ioannidis
 
 // Compiler hints and small helpers used by hot code. These are the allowed
-// exceptions to the Google style guide listed in docs/architecture.md.
+// exceptions to the Google style guide.
 
 #ifndef FBMP_SRC_CORE_COMPILER_H_
 #define FBMP_SRC_CORE_COMPILER_H_
