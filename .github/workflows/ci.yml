@@ -233,7 +233,7 @@ jobs:
       - name: Configure
         run: |
           cmake --preset ${{ matrix.preset }} -DFBMP_LTO=OFF \
-            -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF \ \
+            -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF \
             -DFBMP_WITH_PCRE2=ON -DFBMP_PCRE2_STATIC=ON \
             "-DFBMP_PCRE2_INCLUDE=$PCRE2_INCLUDE" \
             "-DFBMP_PCRE2_LIBRARY=$PCRE2_LIBRARY"
