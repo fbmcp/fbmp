@@ -20,7 +20,7 @@ cmake --preset pgo-use && cmake --build --preset pgo-use
 ```
 
 `pgo-train` runs `fbmp_bench 64` with profiling on and merges the profile with `llvm-profdata`; `pgo-use` builds with it. The profile covers the library and the vendored libdeflate.
-The benchmark needs a usable license (see [benchmarks.md](benchmarks.md)). The `pgo-gen` preset turns tests off, which also leaves out the test license key, and the production key list (`src/license/pubkeys.generated.h`) is empty today. So `pgo-train` only works once a production key is compiled in, or with `-DFBMP_ENABLE_TEST_LICENSE_KEY=ON` added for the training build and `FBMP_LICENSE` set.
+The benchmark needs a usable license (see [benchmarks.md](benchmarks.md)). Set `FBMP_LICENSE` to a real fbmp license before `pgo-train`.
 
 ## Third-party code
 

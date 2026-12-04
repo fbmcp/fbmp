@@ -6,11 +6,11 @@
 
 ```sh
 cmake --preset release && cmake --build --preset release
-export FBMP_LICENSE="$(python3 -c "import json;print([c['token'] for c in json.load(open('testdata/license/vectors.json'))['cases'] if c['name']=='valid_perpetual'][0])")"
+export FBMP_LICENSE="$(cat ../fbmcp-l/fbmp/issued/fbmcp-ci.lic)"   # a real fbmp license
 build/release/bench/fbmp_bench 128            # [size_mb] [data_dir]
 ```
 
-The test token only works in a build with `FBMP_ENABLE_TEST_LICENSE_KEY` (on when tests are built, as in the `release` preset). Without a usable license every session fails and the harness exits with `session failed`.
+Every build trusts only real keys. Without a usable license every session fails and the harness exits with `session failed`.
 
 ## What it measures
 

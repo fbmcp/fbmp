@@ -3,6 +3,7 @@
 #include "src/license/license.h"
 
 #include <array>
+#include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -15,7 +16,6 @@
 #include "fbmp/fbmp.h"
 #include "fbmp/fbmp_c.h"
 #include "src/license/ed25519_verify.h"
-#include "src/license/test_pubkeys.generated.h"
 
 namespace fbmp {
 namespace {
@@ -149,6 +149,14 @@ TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
       static_cast<int>(ExtractJsonIntField(json, "currentMajor", 0));
   const int64_t now_unix = ExtractJsonIntField(json, "nowUnix", 0);
   const int64_t build_epoch = ExtractJsonIntField(json, "buildEpochUnix", 0);
+  // The test key that signs the vectors, read from the vectors file. The library never trusts it.
+  const std::string test_kid = ExtractJsonStringField(json, "testKid");
+  const std::vector<uint8_t> test_pub =
+      HexToBytes(ExtractJsonStringField(json, "testPublicKeyHex"));
+  ASSERT_EQ(test_pub.size(), 32u);
+  license::PublicKeyEntry test_key{test_kid, {}};
+  std::copy(test_pub.begin(), test_pub.end(), test_key.key.begin());
+  const std::array<license::PublicKeyEntry, 1> test_keys = {test_key};
   const std::string revoked_jti = "lic_revoked_01";
   const std::array<std::string_view, 1> revoked = {revoked_jti};
 
@@ -178,7 +186,7 @@ TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
 
     const LicenseState expected = ParseStateName(expected_str);
     const license::VerifiedLicense res = license::VerifyToken(
-        token, product, major_override, license::kTestPublicKeys, now_override,
+        token, product, major_override, test_keys, now_override,
         build_epoch, revoked);
 
     EXPECT_EQ(res.info.state, expected) << "vector=" << name;
@@ -206,10 +214,15 @@ TEST(LicenseContextTest, EnforcesOnSessionParseStreamAndSupportsTextAndPath) {
         std::string_view(json.data() + pos, end - pos + 1), "token");
   };
 
-  const std::string valid_tok = find_token("valid_perpetual");
-  const std::string expired_tok = find_token("expired_past_grace");
+  // The library trusts only real keys: the usable license is a real one (FBMP_LICENSE, set by
+  // tests/CMakeLists.txt), and the expired one is a real license that expired in January 2026.
+  // A vector token, signed with fbmcp-l's test key, is an unknown key here.
+  const char* env_tok = std::getenv("FBMP_LICENSE");
+  const std::string valid_tok = env_tok != nullptr ? env_tok : "";
+  const std::string expired_tok =
+      ReadAll(std::filesystem::path(FBMP_TESTDATA_DIR) / "license/expired.lic");
   const std::string wrong_prod_tok = find_token("wrong_product");
-  ASSERT_FALSE(valid_tok.empty());
+  ASSERT_FALSE(valid_tok.empty()) << "Set FBMP_LICENSE to a real fbmp license.";
   ASSERT_FALSE(expired_tok.empty());
   ASSERT_FALSE(wrong_prod_tok.empty());
 
@@ -241,12 +254,12 @@ TEST(LicenseContextTest, EnforcesOnSessionParseStreamAndSupportsTextAndPath) {
     EXPECT_EQ(s.status().code(), StatusCode::kLicenseExpired);
   }
 
-  // Wrong product token -> kLicenseInvalid.
+  // Test-signed token -> kUnknownKey (kLicenseInvalid): no build trusts the test key.
   {
     ContextOptions opts;
     opts.license_text = wrong_prod_tok;
     Context ctx(opts);
-    EXPECT_EQ(ctx.license_info().state, LicenseState::kWrongProduct);
+    EXPECT_EQ(ctx.license_info().state, LicenseState::kUnknownKey);
     EXPECT_EQ(ctx.license_status().code(), StatusCode::kLicenseInvalid);
     SessionSpec spec;
     spec.parser_name = "lines";
@@ -302,7 +315,7 @@ TEST(LicenseContextTest, EnforcesOnSessionParseStreamAndSupportsTextAndPath) {
     ASSERT_EQ(fbmp_context_license_info(cctx, &info), FBMP_OK);
     EXPECT_EQ(info.usable, 1);
     EXPECT_EQ(info.status, FBMP_OK);
-    EXPECT_STREQ(info.customer, "Golden Test Customer");
+    EXPECT_GT(std::string(info.customer).size(), 0u);
     fbmp_context_destroy(cctx);
 
     fbmp_license_info vinfo = {};

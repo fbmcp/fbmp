@@ -17,9 +17,6 @@
 
 #include "src/license/ed25519_verify.h"
 
-#ifdef FBMP_ENABLE_TEST_LICENSE_KEY
-#include "src/license/test_pubkeys.generated.h"
-#endif
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -511,9 +508,6 @@ std::vector<std::filesystem::path> DefaultCandidatePaths() {
 std::vector<PublicKeyEntry> DefaultPublicKeys() {
   std::vector<PublicKeyEntry> keys(kProductionPublicKeys.begin(),
                                    kProductionPublicKeys.end());
-#ifdef FBMP_ENABLE_TEST_LICENSE_KEY
-  keys.insert(keys.end(), kTestPublicKeys.begin(), kTestPublicKeys.end());
-#endif
   return keys;
 }
 

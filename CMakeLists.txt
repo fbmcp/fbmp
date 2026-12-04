@@ -14,9 +14,6 @@ option(FBMP_LTO "Enable link-time optimisation in release builds" ON)
 option(FBMP_BUILD_FUZZERS "Build the libFuzzer targets (clang only)" OFF)
 option(FBMP_BUILD_FBME_BRIDGE
   "Build the fbme bridge examples and test when fbme is found" ON)
-option(FBMP_ENABLE_TEST_LICENSE_KEY
-  "Include test-only license public key (tests only; never enable in release)"
-  ${FBMP_BUILD_TESTS})
 string(TIMESTAMP FBMP_BUILD_EPOCH_DEFAULT "%s" UTC)
 set(FBMP_BUILD_EPOCH "${FBMP_BUILD_EPOCH_DEFAULT}" CACHE STRING
   "UTC build epoch seconds for license clock-skew floor")
@@ -105,8 +102,7 @@ target_include_directories(fbmp_objects PRIVATE
   ${FBMP_SIMDJSON_DIR})
 target_compile_definitions(fbmp_objects PRIVATE
   FBMP_BUILDING_LIBRARY SIMDJSON_EXCEPTIONS=0
-  FBMP_BUILD_EPOCH=${FBMP_BUILD_EPOCH}
-  $<$<BOOL:${FBMP_ENABLE_TEST_LICENSE_KEY}>:FBMP_ENABLE_TEST_LICENSE_KEY>)
+  FBMP_BUILD_EPOCH=${FBMP_BUILD_EPOCH})
 fbmp_set_library_flags(fbmp_objects)
 fbmp_use_pcre2(fbmp_objects PRIVATE)
 
@@ -217,7 +213,6 @@ if(FBMP_BUILD_FBME_BRIDGE AND EXISTS "${FBMP_FBME_DIR}/CMakeLists.txt"
   set(FBME_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(FBME_BUILD_BENCH OFF CACHE BOOL "" FORCE)
   set(FBME_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-  set(FBME_ENABLE_TEST_LICENSE_KEY ${FBMP_ENABLE_TEST_LICENSE_KEY} CACHE BOOL "" FORCE)
   add_subdirectory(${FBMP_FBME_DIR} ${PROJECT_BINARY_DIR}/fbme EXCLUDE_FROM_ALL)
   set(FBMP_HAVE_FBME ON)
   message(STATUS "fbmp: building the fbme bridge with ${FBMP_FBME_DIR}")

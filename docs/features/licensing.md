@@ -58,7 +58,7 @@ C: `fbmp_context_license_info(ctx, &info)` and `fbmp_verify_license(token, &info
 
 ## Keys and builds
 
-- Public keys are compiled in from `src/license/pubkeys.generated.h`, which `fbmcp-l export-pubkeys` writes.
-- `FBMP_ENABLE_TEST_LICENSE_KEY` adds the test key from `src/license/test_pubkeys.generated.h`. It defaults to on when tests are built, and must stay off in releases.
-- The tests read the `valid_perpetual` token from `testdata/license/vectors.json` and pass it as `FBMP_LICENSE` (`tests/CMakeLists.txt`).
+- Public keys are compiled in from `src/license/pubkeys.generated.h`, which `fbmcp-l export-pubkeys` writes. Every build, test builds included, trusts only these real keys. No build trusts fbmcp-l's test keys.
+- The tests need a real license. `tests/CMakeLists.txt` takes `FBMP_LICENSE` at configure time (CI: the `FBMP_LICENSE` GitHub secret), else `../fbmcp-l/fbmp/issued/fbmcp-ci.lic`, and passes it as `FBMP_LICENSE`. The fbme bridge test does the same for `FBME_LICENSE` (`examples/CMakeLists.txt`).
+- `tests/license_test.cc` reads the test key from `testdata/license/vectors.json` (`testPublicKeyHex`) and gives it to the verifier itself. `testdata/license/expired.lic` is a real license that expired in January 2026.
 - `FBMP_BUILD_EPOCH` (the configure time by default) is the floor for the clock-skew check.

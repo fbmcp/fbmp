@@ -1,23 +1,35 @@
 # Author: Ioannis Brant-Ioannidis
 
-# Style, the test suite in release and under both sanitizers on macOS, the
-# Windows builds, and a short fuzz run that keeps its corpus between runs.
+# Style, the test suite in release and under both sanitizers, the Windows
+# builds, a short fuzz run that keeps its corpus between runs, and the release
+# packages (uploaded as dist-<platform> artifacts).
 #
-# It runs only as the first stage of release.yml, when a vX.Y.Z tag is
-# pushed. Nothing else starts it.
+# It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed.
+# Nothing else starts it.
 name: ci
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: The release version (X.Y.Z), used in the package names.
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+env:
+  # Real licenses for the tests that need a usable one (fbmcp-l issues them; see
+  # docs/features/licensing.md). No build trusts fbmcp-l's test keys.
+  FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
+  FBME_LICENSE: ${{ secrets.FBME_LICENSE }}
 
 jobs:
   style:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install LLVM (clang-format, clang-tidy) and PCRE2
         run: brew install llvm pcre2
       - run: cmake --preset release
@@ -31,7 +43,7 @@ jobs:
       matrix:
         preset: [release, asan, tsan]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # PCRE2 is optional; installing it runs the Filter::Regex tests too.
       - name: Install PCRE2
         run: brew install pcre2
@@ -78,7 +90,7 @@ jobs:
           - os: ubuntu-24.04-arm
             preset: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install PCRE2
         run: sudo apt-get update && sudo apt-get install -y libpcre2-dev
       - run: >-
@@ -111,7 +123,7 @@ jobs:
       matrix:
         preset: [windows-msvc, windows-clang-cl]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: >-
           cmake --preset ${{ matrix.preset }}
           -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
@@ -127,7 +139,7 @@ jobs:
     env:
       SECONDS_PER_TARGET: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install LLVM (libFuzzer runtime)
         run: brew install llvm
       - run: cmake --preset fuzz
@@ -153,7 +165,93 @@ jobs:
           key: fuzz-${{ matrix.target }}-${{ github.run_id }}
       - name: Upload crashes
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fuzz-crash-${{ matrix.target }}
           path: artifacts/
+
+  # The release build, packaged as fbmp-X.Y.Z-<platform>.tar.gz (.zip on Windows).
+  package:
+    needs: [style, macos, linux, windows, fuzz]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            preset: release
+            platform: macos-arm64
+          - os: ubuntu-24.04
+            preset: release
+            platform: linux-x64
+          - os: ubuntu-24.04-arm
+            preset: release
+            platform: linux-arm64
+          - os: windows-2022
+            preset: windows-msvc
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # A static PCRE2, so the packages need no PCRE2 installed. The Windows
+      # triplet uses the DLL C runtime (/MD), like fbmp itself.
+      - name: Install PCRE2
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            vcpkg install pcre2:x64-windows-static-md
+            root="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md"
+            inc="$root/include"
+            lib=$(ls "$root"/lib/pcre2-8*.lib | head -n 1)
+            licence="$root/share/pcre2/copyright"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y libpcre2-dev
+            arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+            inc="/usr/include"
+            lib="/usr/lib/$arch/libpcre2-8.a"
+            licence="/usr/share/doc/libpcre2-dev/copyright"
+          else
+            brew install pcre2
+            root="$(brew --prefix pcre2)"
+            inc="$root/include"
+            lib="$root/lib/libpcre2-8.a"
+            licence="$root/LICENCE.md"
+          fi
+          test -f "$lib" && test -f "$licence"
+          echo "PCRE2_INCLUDE=$inc" >> "$GITHUB_ENV"
+          echo "PCRE2_LIBRARY=$lib" >> "$GITHUB_ENV"
+          echo "PCRE2_LICENCE=$licence" >> "$GITHUB_ENV"
+
+      # LTO is off so the static library holds plain object code. With LTO
+      # it would hold compiler-specific bitcode that only the exact same
+      # compiler version could link.
+      # Without the tests: the jobs above tested this code.
+      - name: Configure
+        run: |
+          cmake --preset ${{ matrix.preset }} -DFBMP_LTO=OFF \
+            -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF \ \
+            -DFBMP_WITH_PCRE2=ON -DFBMP_PCRE2_STATIC=ON \
+            "-DFBMP_PCRE2_INCLUDE=$PCRE2_INCLUDE" \
+            "-DFBMP_PCRE2_LIBRARY=$PCRE2_LIBRARY"
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+
+      - name: Package
+        run: |
+          name="fbmp-${VERSION}-${{ matrix.platform }}"
+          cmake --install "build/${{ matrix.preset }}" --config Release --prefix "$name"
+          cp "$PCRE2_LICENCE" "$name/LICENSE.pcre2"
+          mkdir -p dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "dist/$name.zip" "$name" > /dev/null
+          else
+            tar -czf "dist/$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error

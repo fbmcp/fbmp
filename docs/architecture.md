@@ -62,7 +62,6 @@ The engine sees only `Parser`. A built-in parser, a parser from a plugin file, a
 | `FBMP_LTO` | `ON` | Link-time optimisation in release builds. |
 | `FBMP_PGO` | empty | `generate` or `use` for profile-guided builds (`cmake/Pgo.cmake`). |
 | `FBMP_SANITIZE` | empty | `address` or `thread`. |
-| `FBMP_ENABLE_TEST_LICENSE_KEY` | `FBMP_BUILD_TESTS` | Adds the test license key. Never for releases. |
 | `FBMP_BUILD_FBME_BRIDGE` | `ON` | Builds the fbme bridge examples when `../fbme` exists. |
 
 ## Related pages
