@@ -1,6 +1,7 @@
 # Author: Ioannis Brant-Ioannidis
 
-# libFuzzer targets. On macOS they need Homebrew LLVM for the runtime (see
+# libFuzzer targets. They need clang: on Linux with its libFuzzer runtime
+# (apt install libclang-rt-18-dev), on macOS Homebrew LLVM (see
 # cmake/FbmpFlags.cmake):
 #   cmake --preset fuzz && cmake --build --preset fuzz
 #   ./build/fuzz/fuzz/fbmp_parsers_fuzzer -max_total_time=60
