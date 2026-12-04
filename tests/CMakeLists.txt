@@ -88,6 +88,13 @@ if(NOT FBMP_TEST_LICENSE)
 endif()
 
 include(GoogleTest)
+# The test that measures CPU use runs alone: tests running next to it (ctest -j)
+# take the CPU it measures.
 gtest_discover_tests(fbmp_tests
   DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "-*CapsMeasuredCpu"
   PROPERTIES ENVIRONMENT "FBMP_LICENSE=${FBMP_TEST_LICENSE}")
+gtest_discover_tests(fbmp_tests
+  DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "*CapsMeasuredCpu"
+  PROPERTIES ENVIRONMENT "FBMP_LICENSE=${FBMP_TEST_LICENSE}" RUN_SERIAL TRUE)

@@ -159,11 +159,10 @@ struct Stream::Impl {
     block.newlines_out = session->opts.line_numbers ? &nl : nullptr;
     session->parser->ParseBlock(block, core.sink());
     if (session->opts.line_numbers) {
-      line += nl != UINT64_MAX
-                  ? nl
-                  : session->ctx->count_byte(
-                        reinterpret_cast<const uint8_t*>(b),
-                        static_cast<size_t>(e - b), '\n');
+      line += nl != UINT64_MAX ? nl
+                               : session->ctx->count_byte(
+                                     reinterpret_cast<const uint8_t*>(b),
+                                     static_cast<size_t>(e - b), '\n');
     }
   }
 
@@ -206,8 +205,9 @@ struct Stream::Impl {
       }
       // Back up to the record's first line, then forward past its last.
       const char* rs = LineStartOf(pos, hit);
-      while (ml && rs > pos &&
-             !session->parser->IsRecordStart(TrimmedLine(rs, LineEndOf(rs, e)))) {
+      while (
+          ml && rs > pos &&
+          !session->parser->IsRecordStart(TrimmedLine(rs, LineEndOf(rs, e)))) {
         rs = LineStartOf(pos, rs - 1);
       }
       const char* re = LineEndOf(hit, e);
@@ -261,9 +261,12 @@ struct Stream::Impl {
 
   bool Prepare(bool last) {
     if (prepared) return true;
-    // Wait for a whole first line (CSV headers) or the end.
+    // Wait for a whole first line (CSV headers) or the end. An empty buffer
+    // has no data pointer, and memchr must not get a null one.
     const char* nl =
-        static_cast<const char*>(std::memchr(data(), '\n', size()));
+        size() == 0
+            ? nullptr
+            : static_cast<const char*>(std::memchr(data(), '\n', size()));
     if (nl == nullptr && !last && size() < (size_t{64} << 10)) return false;
     prepared = true;
     // Only the BOM that encoding detection found. After UTF-16 has been

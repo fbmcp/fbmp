@@ -136,7 +136,8 @@ class PatternParser final : public LineParser<PatternParser> {
           const char* fe = end;
           if (s.until == Step::Until::kSpace) {
             fe = p;
-            while (fe < end && !IsSpace(*fe) && *fe != '\r' && *fe != '\n') ++fe;
+            while (fe < end && !IsSpace(*fe) && *fe != '\r' && *fe != '\n')
+              ++fe;
           } else if (s.until == Step::Until::kChar) {
             fe = p;
             const char ch = s.until_char;

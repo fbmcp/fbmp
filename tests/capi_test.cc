@@ -8,9 +8,10 @@
 #include <vector>
 
 #include "cmake/libdeflate_prefix.h"
-#include "fbmp/fbmp_c.h"
 #include "libdeflate.h"
 #include "tests/test_util.h"
+
+#include "fbmp/fbmp_c.h"
 
 extern "C" int fbmp_capi_smoke(void);
 
@@ -107,16 +108,16 @@ TEST(CapiTest, BatchView) {
   fbmp::test::TempDir dir;
   // Escaped JSON string values live in the batch heap (owned); unescaped
   // strings and raw lines live in base (unowned).
-  const std::string f0 = dir.Write(
-      "a.jsonl",
-      "{\"ts\":\"2024-01-01T00:00:01Z\",\"level\":\"info\","
-      "\"msg\":\"hello\\nworld\"}\n"
-      "{\"ts\":\"2024-01-01T00:00:02Z\",\"level\":\"warn\","
-      "\"msg\":\"plain\"}\n");
-  const std::string f1 = dir.Write(
-      "b.jsonl",
-      "{\"ts\":\"2024-01-01T00:00:03Z\",\"level\":\"error\","
-      "\"msg\":\"tab\\there\"}\n");
+  const std::string f0 =
+      dir.Write("a.jsonl",
+                "{\"ts\":\"2024-01-01T00:00:01Z\",\"level\":\"info\","
+                "\"msg\":\"hello\\nworld\"}\n"
+                "{\"ts\":\"2024-01-01T00:00:02Z\",\"level\":\"warn\","
+                "\"msg\":\"plain\"}\n");
+  const std::string f1 =
+      dir.Write("b.jsonl",
+                "{\"ts\":\"2024-01-01T00:00:03Z\",\"level\":\"error\","
+                "\"msg\":\"tab\\there\"}\n");
 
   const char* paths[] = {f0.c_str(), f1.c_str()};
   fbmp_results* r = fbmp_session_parse_files(s, paths, 2);
@@ -198,8 +199,9 @@ TEST(CapiTest, ParseInputsMixed) {
   fbmp_context* ctx = fbmp_context_create(2);
   ASSERT_NE(ctx, nullptr);
   fbmp_session* s = nullptr;
-  ASSERT_EQ(fbmp_session_create(ctx, "logfmt", nullptr, 0, nullptr, nullptr, &s),
-            FBMP_OK);
+  ASSERT_EQ(
+      fbmp_session_create(ctx, "logfmt", nullptr, 0, nullptr, nullptr, &s),
+      FBMP_OK);
 
   fbmp::test::TempDir dir;
   const std::string file_data =

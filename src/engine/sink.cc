@@ -277,8 +277,7 @@ void SinkCore::Begin(std::string_view raw, uint64_t line) {
   sink_.ts_[r] = 0;
   sink_.tf_[r] = kTimeNone;
   flags_[r] = kRecordNone;
-  raw_[r] =
-      Span{static_cast<uint32_t>(rel), static_cast<uint32_t>(raw.size())};
+  raw_[r] = Span{static_cast<uint32_t>(rel), static_cast<uint32_t>(raw.size())};
   offset_[r] = base_offset_ + rel;
   line_[r] = line_numbers_ ? line : 0;
   attr_begin_[r] = static_cast<uint32_t>(attr_mark_);
@@ -359,14 +358,16 @@ void SinkCore::Commit(bool malformed) {
     Pop();  // Drops the attributes and owned text the parser had added.
     sink_.attr_count_[row] = 0;
   }
-  if (has_filter_ && !bypass_filter_ && !session_->filter.Matches(batch_, row)) {
+  if (has_filter_ && !bypass_filter_ &&
+      !session_->filter.Matches(batch_, row)) {
     Pop();
     return;
   }
   ++counters_->matched;
   if (copy_) Rebase(row);
   sink_.row_ = ++row_;
-  if (row_ == RecordBatch::kCapacity) [[unlikely]] Flush();
+  if (row_ == RecordBatch::kCapacity) [[unlikely]]
+    Flush();
 }
 
 }  // namespace fbmp::internal

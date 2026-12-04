@@ -98,16 +98,14 @@ size_t Fraction(const char* p, const char* end, int64_t* ns) {
   // 6 digits (us). Avoids running the 8-digit SWAR check when only 3 or 6
   // fractional digits are present.
   if (end - q >= 3 && IsDigit(q[1]) && IsDigit(q[2])) {
-    const int64_t ms =
-        (q[0] - '0') * 100 + (q[1] - '0') * 10 + (q[2] - '0');
+    const int64_t ms = (q[0] - '0') * 100 + (q[1] - '0') * 10 + (q[2] - '0');
     if (end - q == 3 || !IsDigit(q[3])) {
       *ns += ms * 1'000'000;
       return 4;
     }
     if (end - q >= 6 && IsDigit(q[3]) && IsDigit(q[4]) && IsDigit(q[5]) &&
         (end - q == 6 || !IsDigit(q[6]))) {
-      const int64_t us =
-          (q[3] - '0') * 100 + (q[4] - '0') * 10 + (q[5] - '0');
+      const int64_t us = (q[3] - '0') * 100 + (q[4] - '0') * 10 + (q[5] - '0');
       *ns += (ms * 1000 + us) * 1'000;
       return 7;
     }

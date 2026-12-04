@@ -89,11 +89,17 @@ size_t ConvertUnits(const uint8_t* src, size_t n, bool last, uint8_t* dst,
     if constexpr (!kBigEndian && std::endian::native == std::endian::little) {
       const __m128i high = _mm_set1_epi16(static_cast<short>(0xFF80));
       while (i + 32 <= n) {
-        const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
-        const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i + 16));
+        const __m128i a =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
+        const __m128i b =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i + 16));
         const __m128i any = _mm_and_si128(_mm_or_si128(a, b), high);
-        if (_mm_movemask_epi8(_mm_cmpeq_epi16(any, _mm_setzero_si128())) != 0xFFFF) break;
-        if (kWrite) _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + o), _mm_packus_epi16(a, b));
+        if (_mm_movemask_epi8(_mm_cmpeq_epi16(any, _mm_setzero_si128())) !=
+            0xFFFF)
+          break;
+        if (kWrite)
+          _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + o),
+                           _mm_packus_epi16(a, b));
         o += 16;
         i += 32;
       }

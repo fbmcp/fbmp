@@ -88,10 +88,10 @@ FBMP_API const char* fbmp_status_name(fbmp_status status);
 FBMP_API fbmp_context* fbmp_context_create(int threads);
 
 typedef struct fbmp_context_options {
-  int threads;            /* 0: the number of performance cores. */
-  uint64_t memory_budget; /* 0: memory_budget_percent of RAM, at most
-                             max_memory_budget. */
-  int max_cpu_percent;    /* 1-100; 0 means 100. */
+  int threads;                /* 0: the number of performance cores. */
+  uint64_t memory_budget;     /* 0: memory_budget_percent of RAM, at most
+                                 max_memory_budget. */
+  int max_cpu_percent;        /* 1-100; 0 means 100. */
   int memory_budget_percent;  /* 1-100; 0 means 75. */
   uint64_t max_memory_budget; /* 0 means 16 GB. */
   const char* license_path;   /* Optional explicit license file path (UTF-8). */
@@ -233,8 +233,9 @@ typedef struct fbmp_input_desc {
   uint64_t source_id;
 } fbmp_input_desc;
 
-FBMP_API fbmp_results* fbmp_session_parse_inputs(
-    const fbmp_session* s, const fbmp_input_desc* inputs, size_t count);
+FBMP_API fbmp_results* fbmp_session_parse_inputs(const fbmp_session* s,
+                                                 const fbmp_input_desc* inputs,
+                                                 size_t count);
 
 /* Streams. */
 FBMP_API fbmp_stream* fbmp_stream_open(const fbmp_session* s, const char* name,
@@ -258,7 +259,7 @@ typedef struct fbmp_attr_span {
 } fbmp_attr_span;
 
 typedef struct fbmp_batch_view {
-  size_t count;                     /* <= 4096 */
+  size_t count; /* <= 4096 */
   uint32_t input_index;
   const int64_t* timestamps_ns;     /* [count] */
   const uint16_t* time_flags;       /* [count] */
@@ -270,8 +271,8 @@ typedef struct fbmp_batch_view {
   const uint32_t* attr_count;       /* [count] */
   const fbmp_attr_span* attributes; /* [attribute_total] */
   size_t attribute_total;
-  const char* base;                 /* unowned span buffer */
-  const char* heap;                 /* owned span buffer */
+  const char* base; /* unowned span buffer */
+  const char* heap; /* owned span buffer */
 } fbmp_batch_view;
 
 /* Results. */

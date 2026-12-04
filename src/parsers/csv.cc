@@ -73,10 +73,14 @@ FBMP_INLINE void CsvMasks64(const uint8_t* p, uint8_t quote, uint8_t delim,
   const __m128i b2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 32));
   const __m128i b3 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 48));
   auto pack = [&](__m128i needle) -> uint64_t {
-    uint64_t m0 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b0, needle)));
-    uint64_t m1 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b1, needle)));
-    uint64_t m2 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b2, needle)));
-    uint64_t m3 = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b3, needle)));
+    uint64_t m0 =
+        static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b0, needle)));
+    uint64_t m1 =
+        static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b1, needle)));
+    uint64_t m2 =
+        static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b2, needle)));
+    uint64_t m3 =
+        static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(b3, needle)));
     return m0 | (m1 << 16) | (m2 << 32) | (m3 << 48);
   };
   *q_out = pack(vq);

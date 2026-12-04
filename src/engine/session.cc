@@ -259,10 +259,9 @@ void PrefilterSlice(const SessionCore& s, const LoadedInput& in,
     uint64_t reg_nl = UINT64_MAX;
     ParseRegion(s, in, ts, rs, re, line, sink, lines ? &reg_nl : nullptr);
     if (lines) {
-      line += reg_nl != UINT64_MAX
-                  ? reg_nl
-                  : count(reinterpret_cast<const uint8_t*>(rs),
-                          static_cast<size_t>(re - rs), '\n');
+      line += reg_nl != UINT64_MAX ? reg_nl
+                                   : count(reinterpret_cast<const uint8_t*>(rs),
+                                           static_cast<size_t>(re - rs), '\n');
     }
     parsed += static_cast<size_t>(re - rs);
     pos = re;
@@ -453,7 +452,8 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
   // mutex contention and cache-line migration; multi-threaded runs rely on
   // SinkCore's per-thread attr_hint_/heap_hint_ pre-reservation.
   BatchPool batch_pool(8);
-  BatchPool* pool_ptr = (s.opts.on_batch && threads == 1) ? &batch_pool : nullptr;
+  BatchPool* pool_ptr =
+      (s.opts.on_batch && threads == 1) ? &batch_pool : nullptr;
   MappingCache map_cache;
   Sequencer seq(s, &irs, &ResultsAccess::batches(results), &stop, pool_ptr,
                 inputs.size());
@@ -581,12 +581,12 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
           ParseRegion(s, in, ts.parser_state.get(), slice.begin, slice.end, 1,
                       ts.sink->sink(), need_nl ? &nl : nullptr);
           if (need_nl) {
-            out.newlines = nl != UINT64_MAX
-                               ? nl
-                               : s.ctx->count_byte(
-                                     reinterpret_cast<const uint8_t*>(
-                                         slice.begin),
-                                     bytes, '\n');
+            out.newlines =
+                nl != UINT64_MAX
+                    ? nl
+                    : s.ctx->count_byte(
+                          reinterpret_cast<const uint8_t*>(slice.begin), bytes,
+                          '\n');
           }
         }
         ts.sink->Flush();

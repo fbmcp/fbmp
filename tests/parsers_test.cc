@@ -127,7 +127,8 @@ TEST(PatternParserTest, AttributesSkipAndSpaces) {
 // instead of "11", which a timestamp also contains.
 TEST(PatternParserTest, RequiredContextIsTheFieldWithItsLiterals) {
   PatternOptions o;
-  o.pattern = "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R><T>%{level}</T>%{detail}";
+  o.pattern =
+      "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R><T>%{level}</T>%{detail}";
   Result<std::unique_ptr<Parser>> p = MakePatternParser(o);
   ASSERT_TRUE(p.ok());
   EXPECT_EQ((*p)->RequiredContext("level", "11"), "</R><T>11</T>");
@@ -360,8 +361,8 @@ TEST(PatternParserTest, LeadingLiteralDoesNotSplitContinuation) {
       "[2024-05-01T12:30:45Z] first message\n"
       "[detail] continuation starting with bracket\n"
       "[2024-05-01T12:30:46Z] second message\n";
-  Results r = RunSpec(
-      log, Named("pattern", {{"pattern", "[%{ts:iso8601}] %{msg}"}}));
+  Results r =
+      RunSpec(log, Named("pattern", {{"pattern", "[%{ts:iso8601}] %{msg}"}}));
   ASSERT_EQ(r.size(), 2u);
   EXPECT_EQ(r.at(0).attribute("msg"),
             "first message\n[detail] continuation starting with bracket");
@@ -375,8 +376,10 @@ TEST(PatternParserTest, MultiLineWithClosingLiteral) {
       "line two\n"
       "line three</Z>\n";
   Results r = RunSpec(
-      log, Named("pattern",
-                 {{"pattern", "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R>%{detail}</Z>"}}));
+      log,
+      Named("pattern",
+            {{"pattern",
+              "<Z><Q>%{ts:iso8601}</Q><R>%{component}</R>%{detail}</Z>"}}));
   ASSERT_EQ(r.size(), 1u);
   EXPECT_EQ(r.at(0).attribute("component"), "COMP");
   EXPECT_EQ(r.at(0).attribute("detail"), "line one\nline two\nline three");
@@ -386,8 +389,8 @@ TEST(PatternParserTest, SpaceDelimitedFieldDoesNotCrossNewline) {
   const std::string log =
       "2024-05-01T12:30:45Z only_a\n"
       "second line with spaces\n";
-  Results r = RunSpec(
-      log, Named("pattern", {{"pattern", "%{ts:iso8601} %{a} %{b}"}}));
+  Results r =
+      RunSpec(log, Named("pattern", {{"pattern", "%{ts:iso8601} %{a} %{b}"}}));
   EXPECT_EQ(r.size(), 0u);
 }
 

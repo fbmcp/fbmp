@@ -144,7 +144,8 @@ Req Required(const Tmp& t, const ParserCaps& caps, const Parser* parser) {
       if (parser != nullptr && n.op == TextOp::kEquals && !r.ci &&
           n.where.kind() == FieldRef::Kind::kAttribute) {
         std::string ctx = parser->RequiredContext(n.where.key(), n.value);
-        if (!ctx.empty() && FieldLiteralSafe(ctx, caps)) r.lits = {std::move(ctx)};
+        if (!ctx.empty() && FieldLiteralSafe(ctx, caps))
+          r.lits = {std::move(ctx)};
       }
       return r;
     }

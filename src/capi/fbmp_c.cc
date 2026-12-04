@@ -109,13 +109,22 @@ void fbmp_options_init(fbmp_options* o) {
 const char* fbmp_version(void) { return "2.0.0"; }
 
 const char* fbmp_status_name(fbmp_status status) {
-  static const char* const kNames[] = {
-      "Ok",             "InvalidArgument", "NotFound",
-      "OutOfMemory",    "Io",              "Truncated",
-      "Corrupt",        "ChecksumMismatch","Unsupported",
-      "LimitExceeded",  "Cancelled",       "Aborted",
-      "DecoderFailed",  "LicenseMissing",  "LicenseInvalid",
-      "LicenseExpired"};
+  static const char* const kNames[] = {"Ok",
+                                       "InvalidArgument",
+                                       "NotFound",
+                                       "OutOfMemory",
+                                       "Io",
+                                       "Truncated",
+                                       "Corrupt",
+                                       "ChecksumMismatch",
+                                       "Unsupported",
+                                       "LimitExceeded",
+                                       "Cancelled",
+                                       "Aborted",
+                                       "DecoderFailed",
+                                       "LicenseMissing",
+                                       "LicenseInvalid",
+                                       "LicenseExpired"};
   const unsigned i = static_cast<unsigned>(status);
   return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "Unknown";
 }
@@ -172,10 +181,9 @@ fbmp_status fbmp_verify_license(const char* token, fbmp_license_info* out) {
   fbmp_license_info c = {};
   const size_t n = std::min<size_t>(out->size, sizeof(c));
   c.size = out->size;
-  ToCLicenseInfo(
-      fbmp::VerifyLicense(token != nullptr ? std::string_view(token)
-                                           : std::string_view()),
-      c);
+  ToCLicenseInfo(fbmp::VerifyLicense(token != nullptr ? std::string_view(token)
+                                                      : std::string_view()),
+                 c);
   std::memcpy(out, &c, n);
   return FBMP_OK;
 }
@@ -552,9 +560,9 @@ fbmp_status fbmp_results_batch(const fbmp_results* r, size_t batch_index,
   out->line_numbers = lines.empty() ? nullptr : lines.data();
   out->attr_begin = attr_begin.empty() ? nullptr : attr_begin.data();
   out->attr_count = attr_count.empty() ? nullptr : attr_count.data();
-  out->attributes =
-      attrs.empty() ? nullptr
-                    : reinterpret_cast<const fbmp_attr_span*>(attrs.data());
+  out->attributes = attrs.empty()
+                        ? nullptr
+                        : reinterpret_cast<const fbmp_attr_span*>(attrs.data());
   out->attribute_total = attrs.size();
   out->base = fbmp::BatchAccess::base(b);
   out->heap = heap.empty() ? nullptr : heap.data();

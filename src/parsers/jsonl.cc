@@ -27,9 +27,9 @@ using internal::Slot;
 
 struct JsonThreadState final : ParserState {
   od::parser parser;
-  std::string scratch;   // A copy of a line with padding, near buffer ends.
-  std::string unesc_val; // Reusable unescape buffer for string values.
-  std::string unesc_key; // Reusable unescape buffer for string keys.
+  std::string scratch;    // A copy of a line with padding, near buffer ends.
+  std::string unesc_val;  // Reusable unescape buffer for string values.
+  std::string unesc_key;  // Reusable unescape buffer for string keys.
 };
 
 void AppendUtf8(uint32_t cp, std::string* out) {

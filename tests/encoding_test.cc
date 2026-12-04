@@ -122,9 +122,11 @@ TEST(EncodingTest, LongAsciiRunsMatchScalar) {
     for (size_t at : {size_t{0}, size_t{5}, size_t{15}, size_t{16}, size_t{17},
                       size_t{31}, size_t{40}, size_t{100}}) {
       std::string text(120, 'a');
-      for (size_t i = 0; i < text.size(); ++i) text[i] = static_cast<char>('a' + i % 26);
+      for (size_t i = 0; i < text.size(); ++i)
+        text[i] = static_cast<char>('a' + i % 26);
       text.insert(at, "\xC3\xA9\xE2\x82\xAC");
-      EXPECT_EQ(Decode(ToUtf16(text, be), be), text) << "be=" << be << " at=" << at;
+      EXPECT_EQ(Decode(ToUtf16(text, be), be), text)
+          << "be=" << be << " at=" << at;
     }
   }
 }
