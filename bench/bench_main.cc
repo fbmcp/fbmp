@@ -6,6 +6,7 @@
 //  - the raw newline-count kernel (memory bandwidth reference),
 //  - framing only ("lines" parser, nothing projected),
 //  - a selective literal filter (under 1% of records match),
+//  - an attribute filter, alone and with two match tags,
 //  - a full parse of every format, all records kept,
 // on one thread and on all performance cores. Each run is timed 3 times;
 // the best is reported. `rg -F` and `grep -F` are timed as baselines when
@@ -242,6 +243,13 @@ int main(int argc, char** argv) {
     warn.filter = fbmp::Filter::AttrEquals("level", "ERROR");
     Print(RunParse(*ctx, "pattern: AttrEquals(level, ERROR)", warn, paths[0],
                    bytes));
+
+    // The same filter with two match tags: the cost of tags.
+    fbmp::SessionSpec tagged = warn;
+    tagged.tags = {fbmp::Filter::Contains("deadlock"),
+                   fbmp::Filter::AttrEquals("level", "WARN")};
+    Print(RunParse(*ctx, "pattern: ERROR + tags deadlock, WARN", tagged,
+                   paths[0], bytes));
 
     for (size_t i = 0; i < formats.size(); ++i) {
       const uint64_t b = std::filesystem::file_size(paths[i]);

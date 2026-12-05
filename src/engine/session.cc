@@ -392,7 +392,9 @@ class Sequencer {
         continue;
       }
       delivered_ += b.size();
-      ir.records_matched += b.size();
+      const uint64_t tag_only = TagOnlyCount(b);
+      ir.records_matched += b.size() - tag_only;
+      ir.records_tagged += tag_only;
       if (s_.opts.on_batch) {
         const Action a = s_.opts.on_batch(b);
         if (pool_ != nullptr) pool_->Put(std::move(b));
@@ -684,10 +686,33 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
     impl->parser = impl->owned_parser.get();
   }
   impl->caps = impl->parser->caps();
-  Result<internal::CompiledFilter> cf =
-      internal::CompiledFilter::Compile(spec.filter, impl->caps, impl->parser);
-  if (!cf.ok()) return cf.status();
-  impl->filter = std::move(*cf);
+  if (spec.tags.size() > kMaxTags) {
+    return Status(StatusCode::kInvalidArgument);
+  }
+  if (spec.tags.empty()) {
+    Result<internal::CompiledFilter> cf = internal::CompiledFilter::Compile(
+        spec.filter, impl->caps, impl->parser);
+    if (!cf.ok()) return cf.status();
+    impl->filter = std::move(*cf);
+  } else {
+    // Each part is compiled on its own to set the record's bits. Their OR
+    // decides the prefilter literals, the fields to parse and the time range
+    // assume_sorted may skip by: a record is kept when any part passes.
+    Filter any = spec.filter;
+    impl->tag_filters.reserve(spec.tags.size() + 1);
+    for (size_t k = 0; k <= spec.tags.size(); ++k) {
+      const Filter& part = k == 0 ? spec.filter : spec.tags[k - 1];
+      Result<internal::CompiledFilter> cf =
+          internal::CompiledFilter::Compile(part, impl->caps, impl->parser);
+      if (!cf.ok()) return cf.status();
+      impl->tag_filters.push_back(std::move(*cf));
+      if (k != 0) any = any || part;
+    }
+    Result<internal::CompiledFilter> cf =
+        internal::CompiledFilter::Compile(any, impl->caps, impl->parser);
+    if (!cf.ok()) return cf.status();
+    impl->filter = std::move(*cf);
+  }
 
   impl->spec.fields = spec.fields | impl->filter.needed_fields();
   if (spec.assume_sorted) impl->spec.fields |= kWantTimestamp;

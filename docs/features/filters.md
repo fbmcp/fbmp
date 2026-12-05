@@ -26,6 +26,43 @@ Filter f = Filter::AttrEquals("level", "error", fbmp::Case::kInsensitive) &&
 Every text predicate takes `Case::kSensitive` (default) or `Case::kInsensitive` (ASCII letters only).
 Attribute keys are the ones the parser writes ([parsers.md](parsers.md)).
 
+## Match tags
+
+A session can test more filters next to its filter, called match tags (`SessionSpec::tags`, at most 63).
+A record is kept when the filter or any tag passes. Each kept record gets a tag mask that says which of them passed:
+bit 0 is the filter, bit `k` is `tags[k - 1]`.
+
+```cpp
+SessionSpec spec;
+spec.parser_name = "lines";
+spec.filter = Filter::Contains("ERROR");                   // bit 0
+spec.tags = {Filter::Contains("PAYMENT START"),            // bit 1
+             Filter::Contains("PAYMENT END")};             // bit 2
+// "PAYMENT START id=7"        -> kept, mask 0b010
+// "ERROR PAYMENT END id=7"    -> kept, mask 0b101
+// "INFO heartbeat"            -> dropped
+for (RecordView r : results) {
+  if (r.tag_mask() & 1) { /* a match of the filter */ }
+  if (r.tag_mask() & 2) { /* a payment start */ }
+}
+```
+
+The use: one pass over the logs serves the filter's rows and other questions at the same time. fbmcp-w uses it for
+workflow rules (durations and sequences), whose step lines must not change the workflow's matches.
+
+| What | With tags |
+|---|---|
+| The mask | `RecordBatch::tag_masks()` (a column) and `tag_mask(i)`, `RecordView::tag_mask()`. Without tags the column is empty and `tag_mask()` is 1. |
+| Counters | `records_matched` counts records that passed the filter; `records_tagged` counts records kept only because a tag passed. |
+| `max_records` | Counts every kept record, tagged or not. |
+| Prefilter | Uses the literals of the filter OR every tag. A tag without literals (for example an `Exists` or a negation) turns the prefilter off. |
+| `assume_sorted` | Skips slices only by a time range of the filter OR every tag, so a tag without the same time range turns the skipping off. |
+| Without tags | Nothing changes: no mask column, the same code path and speed. |
+
+Every part is compiled once on its own to set its bit, and once more as one OR for the prefilter, the fields to parse
+and the time range (`Session::Create`, `src/engine/session.cc`). `RecordSink::Commit()` tests the filter and every tag
+on each record, so a mask always lists every part that passed (`src/engine/sink.cc`).
+
 ## C API
 
 The C API builds the same tree with functions; every filter must be destroyed, and combinators copy their arguments:
@@ -38,6 +75,9 @@ fbmp_filter_destroy(lvl);
 fbmp_filter_destroy(txt);
 /* pass f to fbmp_session_create, then fbmp_filter_destroy(f) */
 ```
+
+Match tags go to `fbmp_session_create_tagged` as an array of filters. The masks come from
+`fbmp_results_batch_tags` (one per record of a batch) or `fbmp_results_tag_mask`.
 
 ## What compiling does
 

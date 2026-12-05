@@ -34,6 +34,12 @@ CSV sets it only when the quote is `"`.
 
 The parsed record still goes through the full filter in `Commit()`. A hit only means "maybe": `"timeout"` in the message does not make `level` equal `ERROR`.
 
+## Match tags
+
+With match tags the literals are those of the filter OR every tag: a record may be kept for any of them
+([../features/filters.md](../features/filters.md#match-tags)). More tags mean more literals and more hits, and past 64
+literals the prefilter is off.
+
 ## Dense hits: switch to a full parse
 
 If hits are frequent the search costs more than it saves.

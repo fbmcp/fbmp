@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "src/core/compiler.h"
 #include "src/engine/engine.h"
 
 namespace fbmp {
@@ -37,6 +38,7 @@ void BatchAccess::Reset(RecordBatch& b, size_t reserve) {
   b.line_.clear();
   b.attr_begin_.clear();
   b.attr_count_.clear();
+  b.tags_.clear();
   b.attributes_.clear();
   b.heap_.clear();
   if (reserve != 0) {
@@ -70,6 +72,8 @@ void BatchAccess::ResizeRows(RecordBatch& b, size_t n) {
   b.line_.resize(n);
   b.attr_begin_.resize(n);
   b.attr_count_.resize(n);
+  // The tag column exists only in sessions with tags (SinkCore::NewBatch).
+  if (!b.tags_.empty()) b.tags_.resize(n);
 }
 
 void BatchAccess::Truncate(RecordBatch& b, size_t n) {
@@ -83,6 +87,7 @@ void BatchAccess::Truncate(RecordBatch& b, size_t n) {
   b.line_.resize(n);
   b.attr_begin_.resize(n);
   b.attr_count_.resize(n);
+  if (!b.tags_.empty()) b.tags_.resize(n);
   b.attributes_.resize(attrs);
 }
 
@@ -176,7 +181,9 @@ SinkCore::SinkCore(const SessionCore* session, bool copy_strings,
     : session_(session),
       pool_(pool),
       copy_(copy_strings),
-      has_filter_(!session->filter.match_all()),
+      has_filter_(!session->filter.match_all() ||
+                  !session->tag_filters.empty()),
+      has_tags_(!session->tag_filters.empty()),
       line_numbers_(session->opts.line_numbers),
       sink_(this) {
   sink_.spec_ = &session->spec;
@@ -188,6 +195,7 @@ void SinkCore::NewBatch() {
     batch_ = RecordBatch();
   }
   BatchAccess::ResizeRows(batch_, RecordBatch::kCapacity);
+  if (has_tags_) BatchAccess::tags(batch_).resize(RecordBatch::kCapacity);
   if (attr_hint_ != 0 && BatchAccess::attrs(batch_).capacity() < attr_hint_) {
     BatchAccess::attrs(batch_).reserve(attr_hint_);
   }
@@ -211,6 +219,7 @@ void SinkCore::Bind() {
   raw_ = BatchAccess::raw(batch_).data();
   offset_ = BatchAccess::offset(batch_).data();
   line_ = BatchAccess::line(batch_).data();
+  tags_ = has_tags_ ? BatchAccess::tags(batch_).data() : nullptr;
   attr_begin_ = BatchAccess::attr_begin(batch_).data();
 }
 
@@ -358,16 +367,41 @@ void SinkCore::Commit(bool malformed) {
     Pop();  // Drops the attributes and owned text the parser had added.
     sink_.attr_count_[row] = 0;
   }
-  if (has_filter_ && !bypass_filter_ &&
-      !session_->filter.Matches(batch_, row)) {
-    Pop();
-    return;
+  // has_filter_ is also set with tags, so a session with neither pays one
+  // test here, as before tags existed.
+  if (has_filter_ && !bypass_filter_) {
+    const bool keep = has_tags_ ? Tag(row)
+                                : session_->filter.Matches(batch_, row);
+    if (!keep) {
+      Pop();
+      return;
+    }
   }
   ++counters_->matched;
   if (copy_) Rebase(row);
   sink_.row_ = ++row_;
   if (row_ == RecordBatch::kCapacity) [[unlikely]]
     Flush();
+}
+
+// Kept out of Commit() so the path without tags stays as small as before.
+FBMP_NOINLINE bool SinkCore::Tag(size_t row) {
+  // Every part is tested, so the mask lists all a record passed.
+  const std::vector<CompiledFilter>& parts = session_->tag_filters;
+  uint64_t mask = 0;
+  for (size_t k = 0; k < parts.size(); ++k) {
+    if (parts[k].Matches(batch_, row)) mask |= uint64_t{1} << k;
+  }
+  tags_[row] = mask;
+  return mask != 0;
+}
+
+uint64_t TagOnlyCount(const RecordBatch& batch) {
+  uint64_t n = 0;
+  for (uint64_t mask : batch.tag_masks()) {
+    n += (mask & 1) == 0 ? 1 : 0;
+  }
+  return n;
 }
 
 }  // namespace fbmp::internal

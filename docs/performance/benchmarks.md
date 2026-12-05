@@ -24,6 +24,7 @@ Every build trusts only real keys. Without a usable license every session fails 
 | `lines: frame + build, keep none` | Framing every line and building a record, with nothing projected and a filter that rejects all: the per-record floor. |
 | `pattern: Contains("deadlock")` | A selective literal filter: the prefilter case. |
 | `pattern: AttrEquals(level, ERROR)` | An attribute filter that feeds the prefilter through `[ERROR]`. |
+| `pattern: ERROR + tags deadlock, WARN` | The same filter with two match tags ([../features/filters.md](../features/filters.md#match-tags)): what tags cost. The prefilter now also looks for `deadlock` and `[WARN]`, and about 1 in 3 records is kept (ERROR or WARN). |
 | `<format>: full parse, keep all` | Every record parsed and kept. |
 | `baseline: rg / grep -c -F deadlock` | The same literal count with ripgrep and grep, when installed. |
 

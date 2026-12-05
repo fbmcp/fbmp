@@ -93,6 +93,59 @@ TEST(CapiTest, InputCounters) {
   fbmp_context_destroy(ctx);
 }
 
+TEST(CapiTest, MatchTags) {
+  fbmp_context* ctx = fbmp_context_create(1);
+  fbmp_filter* f = fbmp_filter_text(0, "x", 1, 0);
+  fbmp_filter* y = fbmp_filter_text(0, "y", 1, 0);
+  fbmp_filter* d = fbmp_filter_text(0, "d", 1, 0);
+  const fbmp_filter* tags[] = {y, d};
+  fbmp_session* s = nullptr;
+  EXPECT_EQ(fbmp_session_create_tagged(ctx, "lines", nullptr, 0, f, nullptr, 2,
+                                       nullptr, &s),
+            FBMP_INVALID_ARGUMENT);
+  ASSERT_EQ(fbmp_session_create_tagged(ctx, "lines", nullptr, 0, f, tags, 2,
+                                       nullptr, &s),
+            FBMP_OK);
+  // The session copied the filters.
+  fbmp_filter_destroy(f);
+  fbmp_filter_destroy(y);
+  fbmp_filter_destroy(d);
+  EXPECT_EQ(fbmp_session_tag_count(s), 2u);
+
+  const char text[] = "a\nb x\nc y\nd x y\ne\n";
+  fbmp_results* r = fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
+  ASSERT_EQ(fbmp_results_count(r), 3u);
+  EXPECT_EQ(fbmp_results_tag_mask(r, 0), 1u);
+  EXPECT_EQ(fbmp_results_tag_mask(r, 1), 2u);
+  EXPECT_EQ(fbmp_results_tag_mask(r, 2), 7u);
+  EXPECT_EQ(fbmp_results_tag_mask(r, 3), 0u);  // Bad index.
+  ASSERT_EQ(fbmp_results_batch_count(r), 1u);
+  fbmp_batch_view view;
+  ASSERT_EQ(fbmp_results_batch(r, 0, &view), FBMP_OK);
+  const uint64_t* masks = fbmp_results_batch_tags(r, 0);
+  ASSERT_NE(masks, nullptr);
+  EXPECT_EQ(masks[0], 1u);
+  EXPECT_EQ(masks[1], 2u);
+  EXPECT_EQ(masks[view.count - 1], 7u);
+  EXPECT_EQ(fbmp_results_batch_tags(r, 1), nullptr);
+  EXPECT_EQ(fbmp_results_input_matched(r, 0), 2u);
+  EXPECT_EQ(fbmp_results_input_tagged(r, 0), 1u);
+  fbmp_results_destroy(r);
+  fbmp_session_destroy(s);
+
+  // Without tags: no column, every mask is 1.
+  ASSERT_EQ(fbmp_session_create(ctx, "lines", nullptr, 0, nullptr, nullptr, &s),
+            FBMP_OK);
+  EXPECT_EQ(fbmp_session_tag_count(s), 0u);
+  r = fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
+  EXPECT_EQ(fbmp_results_batch_tags(r, 0), nullptr);
+  EXPECT_EQ(fbmp_results_tag_mask(r, 0), 1u);
+  EXPECT_EQ(fbmp_results_input_tagged(r, 0), 0u);
+  fbmp_results_destroy(r);
+  fbmp_session_destroy(s);
+  fbmp_context_destroy(ctx);
+}
+
 TEST(CapiTest, BatchView) {
   fbmp_context* ctx = fbmp_context_create(2);
   ASSERT_NE(ctx, nullptr);

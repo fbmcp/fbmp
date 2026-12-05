@@ -79,12 +79,17 @@ public sealed unsafe class FbmpSession : IDisposable
 
     /// <param name="parser">A parser name: lines, pattern, jsonl, syslog, logfmt, csv, or a plugin's.</param>
     /// <param name="settings">The parser's settings, as key/value pairs (for example "pattern").</param>
+    /// <param name="tags">
+    /// Match tags: up to 63 more filters, tested on every record next to <paramref name="filter"/>. A record is kept
+    /// when the filter or any tag passes; <see cref="FbmpBatchView.TagMask"/> says which passed.
+    /// </param>
     public FbmpSession(
         FbmpContext context,
         string parser,
         IReadOnlyDictionary<string, string>? settings = null,
         FbmpFilter? filter = null,
-        FbmpSessionOptions? options = null)
+        FbmpSessionOptions? options = null,
+        IReadOnlyList<FbmpFilter>? tags = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrEmpty(parser);
@@ -120,16 +125,30 @@ public sealed unsafe class FbmpSession : IDisposable
             filterRaw = filter.Handle.DangerousGetHandle();
         }
 
-        int status = FbmpNative.fbmp_session_create(
+        int tagCount = tags?.Count ?? 0;
+        nint* tagsRaw = (nint*)arena.Alloc((nuint)(Math.Max(tagCount, 1) * sizeof(nint)));
+        for (int k = 0; k < tagCount; k++)
+        {
+            FbmpFilter tag = tags![k] ?? throw new ArgumentException("A tag is null.", nameof(tags));
+            ObjectDisposedException.ThrowIf(tag.Handle.IsClosed, tag);
+            tagsRaw[k] = tag.Handle.DangerousGetHandle();
+        }
+
+        int status = FbmpNative.fbmp_session_create_tagged(
             context.Handle.DangerousGetHandle(), arena.Str(parser), config, (nuint)(pairs.Count / 2),
-            filterRaw, &native, out nint session);
+            filterRaw, tagsRaw, (nuint)tagCount, &native, out nint session);
         GC.KeepAlive(filter);
+        GC.KeepAlive(tags);
         if (status != 0)
         {
             throw new FbmpException((FbmpStatus)status, $"Cannot create a '{parser}' session");
         }
         Handle = HandleExtensions.Wrap<FbmpSessionHandle>(session);
+        TagCount = tagCount;
     }
+
+    /// <summary>The number of match tags (0 without tags).</summary>
+    public int TagCount { get; }
 
     /// <summary>True if a parser type of that name is registered.</summary>
     public static bool ParserExists(string name)

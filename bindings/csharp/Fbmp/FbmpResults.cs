@@ -8,8 +8,10 @@ using System.Runtime.CompilerServices;
 namespace Fbmp;
 
 /// <summary>Counters of one input.</summary>
+/// <param name="Matched">Records that passed the session's filter.</param>
+/// <param name="Tagged">Records kept only because a match tag passed (not in <paramref name="Matched"/>).</param>
 public sealed record FbmpInputStats(
-    FbmpStatus Status, ulong Bytes, ulong Seen, ulong Matched, ulong Malformed, ulong BytesSkipped);
+    FbmpStatus Status, ulong Bytes, ulong Seen, ulong Matched, ulong Malformed, ulong BytesSkipped, ulong Tagged = 0);
 
 /// <summary>
 /// The records of a parse, in input order, plus per-input counters. Record text points into
@@ -49,7 +51,7 @@ public sealed unsafe class FbmpResults : IDisposable, IEnumerable<FbmpRecord>
         {
             throw new FbmpException((FbmpStatus)status, "fbmp_results_batch failed");
         }
-        return new FbmpBatchView(native);
+        return new FbmpBatchView(native, FbmpNative.fbmp_results_batch_tags(Raw, (nuint)batchIndex));
     }
 
     public FbmpRecord this[int index]
@@ -87,7 +89,8 @@ public sealed unsafe class FbmpResults : IDisposable, IEnumerable<FbmpRecord>
                     FbmpNative.fbmp_results_input_seen(r, u),
                     FbmpNative.fbmp_results_input_matched(r, u),
                     FbmpNative.fbmp_results_input_malformed(r, u),
-                    FbmpNative.fbmp_results_input_bytes_skipped(r, u));
+                    FbmpNative.fbmp_results_input_bytes_skipped(r, u),
+                    FbmpNative.fbmp_results_input_tagged(r, u));
             }
             return list;
         }
@@ -154,6 +157,9 @@ public readonly unsafe struct FbmpRecord
 
     /// <summary>Nanoseconds since 1970 (UTC). Meaningful only when <see cref="HasTime"/>.</summary>
     public long TimestampNs => _native.TimestampNs;
+
+    /// <summary>Which filters the record passed: bit 0 the session's filter, bit k its tag k - 1. 1 without tags.</summary>
+    public ulong TagMask => FbmpNative.fbmp_results_tag_mask(_results.Raw, (nuint)_index);
 
     /// <summary>fbmp::TimeFlags. Bit 0: the record has a time.</summary>
     public ushort TimeFlags => _native.TimeFlags;
@@ -222,10 +228,25 @@ public readonly unsafe struct FbmpBatchView
     private const uint OwnedBit = 0x8000_0000u;
 
     private readonly FbmpBatchViewNative _native;
+    private readonly ulong* _tags;
 
-    internal FbmpBatchView(FbmpBatchViewNative native) => _native = native;
+    internal FbmpBatchView(FbmpBatchViewNative native, ulong* tags = null)
+    {
+        _native = native;
+        _tags = tags;
+    }
 
     public int Count => checked((int)_native.Count);
+
+    /// <summary>True when the session has match tags, so <see cref="TagMask"/> reads a column.</summary>
+    public bool HasTags => _tags != null;
+
+    /// <summary>
+    /// Which filters record <paramref name="i"/> passed: bit 0 the session's filter, bit k its tag k - 1.
+    /// Without tags every record passed the filter: 1.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong TagMask(int i) => _tags == null ? 1UL : _tags[i];
     public uint InputIndex => _native.InputIndex;
     public int AttributeTotal => checked((int)_native.AttributeTotal);
 

@@ -4,7 +4,8 @@
 // through the C plugin ABI (registered in this process), on arbitrary bytes.
 // Checks that nothing crashes, that every span resolves inside its batch, and
 // that a Stream fed in pieces gives the same records as one buffer, with and
-// without the SIMD prefilter.
+// without the SIMD prefilter. With match tags, the records a tag marks must
+// be the records a session with that tag as its filter returns.
 
 #include <cstdint>
 #include <cstdlib>
@@ -18,9 +19,13 @@
 
 namespace {
 
-std::string Dump(const fbmp::Results& r) {
+// Every record, or only those whose tag mask has every bit of `bits`.
+std::string Dump(const fbmp::Results& r, uint64_t bits = 0) {
   std::string out;
   for (fbmp::RecordView v : r) {
+    if (v.tag_mask() == 0) abort();
+    if ((v.tag_mask() & bits) != bits) continue;
+    out += std::to_string(v.tag_mask()) + '#';
     out += std::to_string(v.timestamp_ns()) + '|';
     out += v.raw();
     for (const fbmp::Attribute& a : v.attributes()) {
@@ -73,6 +78,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   spec.default_year = 2024;
   spec.limits.max_record_bytes = 512;
   if ((selector & 0x20) != 0) spec.filter = fbmp::Filter::Contains("a");
+  const bool tagged = (selector & 0x10) != 0 && (selector & 0x08) != 0;
+  const fbmp::Filter tag = fbmp::Filter::Contains("b") ||
+                           fbmp::Filter::Contains("E", fbmp::Case::kInsensitive);
+  if (tagged) spec.tags = {tag};
   fbmp::Result<fbmp::Session> s = fbmp::Session::Create(Ctx(), spec);
   if (!s.ok()) abort();
 
@@ -87,5 +96,26 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   }
   const fbmp::Results streamed = st.Finish();
   if (Dump(streamed) != a) abort();
+
+  if (tagged) {
+    // Bit 1 marks what the tag alone keeps (its masks are all 1).
+    fbmp::SessionSpec alone = spec;
+    alone.filter = tag;
+    alone.tags.clear();
+    fbmp::Result<fbmp::Session> t = fbmp::Session::Create(Ctx(), alone);
+    if (!t.ok()) abort();
+    std::string marked;
+    for (fbmp::RecordView v : whole) {
+      if ((v.tag_mask() & 2) == 0) continue;
+      marked += v.raw();
+      marked += '@' + std::to_string(v.line_number()) + '\n';
+    }
+    std::string expected;
+    for (fbmp::RecordView v : t->ParseBytes(fbmp::ByteView(data, size))) {
+      expected += v.raw();
+      expected += '@' + std::to_string(v.line_number()) + '\n';
+    }
+    if (marked != expected) abort();
+  }
   return 0;
 }

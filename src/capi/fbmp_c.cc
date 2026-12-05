@@ -244,8 +244,17 @@ fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
                                 const fbmp_filter* filter,
                                 const fbmp_options* options,
                                 fbmp_session** out) {
+  return fbmp_session_create_tagged(ctx, parser_name, config, pairs, filter,
+                                    nullptr, 0, options, out);
+}
+
+fbmp_status fbmp_session_create_tagged(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t pairs, const fbmp_filter* filter, const fbmp_filter* const* tags,
+    size_t tag_count, const fbmp_options* options, fbmp_session** out) {
   if (ctx == nullptr || parser_name == nullptr || out == nullptr ||
-      (pairs != 0 && config == nullptr)) {
+      (pairs != 0 && config == nullptr) ||
+      (tag_count != 0 && tags == nullptr)) {
     return FBMP_INVALID_ARGUMENT;
   }
   fbmp::SessionSpec spec;
@@ -257,6 +266,11 @@ fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
     spec.parser_config.emplace_back(config[2 * i], config[2 * i + 1]);
   }
   if (filter != nullptr) spec.filter = filter->f;
+  spec.tags.reserve(tag_count);
+  for (size_t k = 0; k < tag_count; ++k) {
+    if (tags[k] == nullptr) return FBMP_INVALID_ARGUMENT;
+    spec.tags.push_back(tags[k]->f);
+  }
   if (options != nullptr) {
     spec.copy_strings = options->copy_strings != 0;
     spec.line_numbers = options->line_numbers != 0;
@@ -276,6 +290,12 @@ fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
   if (!s.ok()) return ToC(s.status());
   *out = new (std::nothrow) fbmp_session{std::move(*s)};
   return *out != nullptr ? FBMP_OK : FBMP_OUT_OF_MEMORY;
+}
+
+size_t fbmp_session_tag_count(const fbmp_session* s) {
+  if (s == nullptr) return 0;
+  const size_t parts = s->s.impl()->tag_filters.size();
+  return parts == 0 ? 0 : parts - 1;  // The first part is the filter.
 }
 
 void fbmp_session_destroy(fbmp_session* s) { delete s; }
@@ -569,6 +589,20 @@ fbmp_status fbmp_results_batch(const fbmp_results* r, size_t batch_index,
   return FBMP_OK;
 }
 
+const uint64_t* fbmp_results_batch_tags(const fbmp_results* r,
+                                        size_t batch_index) {
+  if (r == nullptr) return nullptr;
+  const auto& batches = fbmp::ResultsAccess::batches(r->r);
+  if (batch_index >= batches.size()) return nullptr;
+  const auto tags = batches[batch_index].tag_masks();
+  return tags.empty() ? nullptr : tags.data();
+}
+
+uint64_t fbmp_results_tag_mask(const fbmp_results* r, size_t index) {
+  if (r == nullptr || index >= r->r.size()) return 0;
+  return r->r.at(index).tag_mask();
+}
+
 size_t fbmp_results_input_count(const fbmp_results* r) {
   return r == nullptr ? 0 : r->r.inputs().size();
 }
@@ -603,6 +637,11 @@ uint64_t fbmp_results_input_malformed(const fbmp_results* r, size_t input) {
 uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r, size_t input) {
   if (r == nullptr || input >= r->r.inputs().size()) return 0;
   return r->r.inputs()[input].bytes_skipped;
+}
+
+uint64_t fbmp_results_input_tagged(const fbmp_results* r, size_t input) {
+  if (r == nullptr || input >= r->r.inputs().size()) return 0;
+  return r->r.inputs()[input].records_tagged;
 }
 
 void fbmp_results_destroy(fbmp_results* r) { delete r; }

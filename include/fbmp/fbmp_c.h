@@ -154,6 +154,19 @@ FBMP_API fbmp_status fbmp_session_create(
     fbmp_context* ctx, const char* parser_name, const char* const* config,
     size_t config_pairs, const fbmp_filter* filter, const fbmp_options* options,
     fbmp_session** out);
+/* The same with match tags: up to 63 more filters, tested on every record
+ * next to `filter`. A record is kept when `filter` or any tag passes. Its
+ * tag mask (fbmp_results_batch_tags, fbmp_results_tag_mask) has bit 0 set
+ * when `filter` passed and bit k when tags[k - 1] passed. tags may be NULL
+ * when tag_count is 0; then this is fbmp_session_create. The tags are
+ * copied. */
+FBMP_API fbmp_status fbmp_session_create_tagged(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t config_pairs, const fbmp_filter* filter,
+    const fbmp_filter* const* tags, size_t tag_count,
+    const fbmp_options* options, fbmp_session** out);
+/* The number of match tags of the session (0 without tags). */
+FBMP_API size_t fbmp_session_tag_count(const fbmp_session* s);
 FBMP_API void fbmp_session_destroy(fbmp_session* s);
 
 /* Parsers. These change the global registry that fbmp_session_create()
@@ -287,6 +300,14 @@ FBMP_API size_t fbmp_results_batch_count(const fbmp_results* r);
 FBMP_API fbmp_status fbmp_results_batch(const fbmp_results* r,
                                         size_t batch_index,
                                         fbmp_batch_view* out);
+/* The tag masks of a batch, one per record ([count] of its view), or NULL
+ * when the session has no tags or batch_index is bad. Bit 0: the filter
+ * passed; bit k: tag k - 1 passed. */
+FBMP_API const uint64_t* fbmp_results_batch_tags(const fbmp_results* r,
+                                                 size_t batch_index);
+/* The tag mask of one record: 1 when the session has no tags, 0 for a bad
+ * index. */
+FBMP_API uint64_t fbmp_results_tag_mask(const fbmp_results* r, size_t index);
 FBMP_API size_t fbmp_results_input_count(const fbmp_results* r);
 FBMP_API fbmp_status fbmp_results_input_status(const fbmp_results* r,
                                                size_t input);
@@ -303,6 +324,9 @@ FBMP_API uint64_t fbmp_results_input_malformed(const fbmp_results* r,
 /* Bytes never parsed (prefilter, sorted input). */
 FBMP_API uint64_t fbmp_results_input_bytes_skipped(const fbmp_results* r,
                                                    size_t input);
+/* Records kept only because a match tag passed (not counted as matched). */
+FBMP_API uint64_t fbmp_results_input_tagged(const fbmp_results* r,
+                                            size_t input);
 FBMP_API void fbmp_results_destroy(fbmp_results* r);
 
 #ifdef __cplusplus

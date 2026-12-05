@@ -153,6 +153,11 @@ internal static unsafe partial class FbmpNative
     [LibraryImport(Lib)]
     internal static partial int fbmp_session_create(
         nint ctx, byte* parserName, byte** config, nuint configPairs, nint filter, FbmpOptionsNative* options, out nint session);
+    [LibraryImport(Lib)]
+    internal static partial int fbmp_session_create_tagged(
+        nint ctx, byte* parserName, byte** config, nuint configPairs, nint filter, nint* tags, nuint tagCount,
+        FbmpOptionsNative* options, out nint session);
+    [LibraryImport(Lib)] internal static partial nuint fbmp_session_tag_count(nint s);
     [LibraryImport(Lib)] internal static partial void fbmp_session_destroy(nint s);
 
     [LibraryImport(Lib)] internal static partial int fbmp_unregister_parser(byte* name);
@@ -188,6 +193,8 @@ internal static unsafe partial class FbmpNative
     internal static partial int fbmp_results_attribute(nint r, nuint index, nuint attribute, FbmpStrNative* key, FbmpStrNative* value);
     [LibraryImport(Lib)] internal static partial nuint fbmp_results_batch_count(nint r);
     [LibraryImport(Lib)] internal static partial int fbmp_results_batch(nint r, nuint batchIndex, FbmpBatchViewNative* outView);
+    [LibraryImport(Lib)] internal static partial ulong* fbmp_results_batch_tags(nint r, nuint batchIndex);
+    [LibraryImport(Lib)] internal static partial ulong fbmp_results_tag_mask(nint r, nuint index);
     [LibraryImport(Lib)] internal static partial nuint fbmp_results_input_count(nint r);
     [LibraryImport(Lib)] internal static partial int fbmp_results_input_status(nint r, nuint input);
     [LibraryImport(Lib)] internal static partial ulong fbmp_results_input_matched(nint r, nuint input);
@@ -195,6 +202,7 @@ internal static unsafe partial class FbmpNative
     [LibraryImport(Lib)] internal static partial ulong fbmp_results_input_seen(nint r, nuint input);
     [LibraryImport(Lib)] internal static partial ulong fbmp_results_input_malformed(nint r, nuint input);
     [LibraryImport(Lib)] internal static partial ulong fbmp_results_input_bytes_skipped(nint r, nuint input);
+    [LibraryImport(Lib)] internal static partial ulong fbmp_results_input_tagged(nint r, nuint input);
     [LibraryImport(Lib)] internal static partial void fbmp_results_destroy(nint r);
 
     internal static string Version() => Utf8Arena.Read(fbmp_version());

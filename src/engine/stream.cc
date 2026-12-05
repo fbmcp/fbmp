@@ -45,6 +45,7 @@ struct Stream::Impl {
     }
     if (batch.empty()) return;
     delivered += batch.size();
+    tag_only += internal::TagOnlyCount(batch);
     if (session->opts.on_batch) {
       const Action a = session->opts.on_batch(batch);
       if (a != Action::kContinue) {
@@ -315,6 +316,7 @@ struct Stream::Impl {
   Status status;
   Action action = Action::kContinue;
   uint64_t delivered = 0;
+  uint64_t tag_only = 0;  // Of delivered: kept only because a tag passed.
   internal::Counters counters;
   std::vector<RecordBatch> batches;
   std::unique_ptr<ParserState> input_state;
@@ -376,7 +378,8 @@ Results Stream::Finish() {
   ir.info = s.info != nullptr ? *s.info : InputInfo{};
   ir.bytes = s.next;
   ir.records_seen = s.counters.seen;
-  ir.records_matched = s.delivered;
+  ir.records_matched = s.delivered - s.tag_only;
+  ir.records_tagged = s.tag_only;
   ir.malformed = s.counters.malformed;
   ir.bytes_skipped = s.counters.skipped_bytes;
   ir.status = s.aborted ? Status(StatusCode::kAborted) : s.status;

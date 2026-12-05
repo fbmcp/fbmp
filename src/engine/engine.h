@@ -42,6 +42,7 @@ class BatchAccess {
   static std::vector<uint8_t>& flags(RecordBatch& b) { return b.flags_; }
   static std::vector<Span>& raw(RecordBatch& b) { return b.raw_; }
   static std::vector<uint64_t>& offset(RecordBatch& b) { return b.offset_; }
+  static std::vector<uint64_t>& tags(RecordBatch& b) { return b.tags_; }
   static std::vector<uint64_t>& line(RecordBatch& b) { return b.line_; }
   static std::vector<uint32_t>& attr_begin(RecordBatch& b) {
     return b.attr_begin_;
@@ -113,7 +114,12 @@ struct SessionCore {
   const Parser* parser = nullptr;
   ParserCaps caps;
   ParseSpec spec;
+  // Without tags: the session's filter. With tags: the filter OR every tag,
+  // used for the prefilter, the needed fields and assume_sorted only.
   CompiledFilter filter;
+  // With tags: the filter, then each tag; record bit k is tag_filters[k].
+  // Empty without tags.
+  std::vector<CompiledFilter> tag_filters;
   LiteralSearcher searcher;  // valid() when the prefilter is on.
   SessionSpec opts;          // Filter and parser fields unused.
 };
@@ -125,6 +131,9 @@ struct Counters {
   uint64_t malformed = 0;
   uint64_t skipped_bytes = 0;
 };
+
+// Records of `batch` kept only because a tag passed (bit 0 clear).
+uint64_t TagOnlyCount(const RecordBatch& batch);
 
 // Receives full batches from a SinkCore.
 class BatchConsumer {
@@ -232,12 +241,16 @@ class SinkCore {
  private:
   void NewBatch();
   void Bind();
+  // Tests the filter and every tag on a record and stores its mask. False
+  // when none passed.
+  bool Tag(size_t row);
   void Rebase(size_t row);
 
   const SessionCore* session_;
   BatchPool* pool_ = nullptr;
   bool copy_;
   bool has_filter_ = false;
+  bool has_tags_ = false;
   bool line_numbers_ = true;
   bool bypass_filter_ = false;
   bool local_stop_ = false;
@@ -248,6 +261,7 @@ class SinkCore {
   Span* raw_ = nullptr;
   uint64_t* offset_ = nullptr;
   uint64_t* line_ = nullptr;
+  uint64_t* tags_ = nullptr;  // nullptr without tags.
   uint32_t* attr_begin_ = nullptr;
   size_t attr_hint_ = 0;
   size_t heap_hint_ = 0;

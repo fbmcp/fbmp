@@ -102,6 +102,8 @@ class FBMP_API RecordBatch {
   std::span<const Span> raw_column() const { return raw_; }
   std::span<const uint64_t> byte_offsets() const { return offset_; }
   std::span<const uint64_t> line_numbers() const { return line_; }
+  // The tag masks (SessionSpec::tags). Empty when the session has no tags.
+  std::span<const uint64_t> tag_masks() const { return tags_; }
 
   // One record at a time.
   int64_t timestamp_ns(size_t i) const { return timestamp_ns_[i]; }
@@ -114,6 +116,9 @@ class FBMP_API RecordBatch {
   uint64_t byte_offset(size_t i) const { return offset_[i]; }
   // 1-based line of the record's first line; 0 if line numbers are off.
   uint64_t line_number(size_t i) const { return line_[i]; }
+  // Which filters the record passed: bit 0 the session's filter, bit k its
+  // tag k - 1. Without tags every kept record passed the filter: 1.
+  uint64_t tag_mask(size_t i) const { return tags_.empty() ? 1 : tags_[i]; }
   std::span<const Attribute> attributes(size_t i) const {
     return {attributes_.data() + attr_begin_[i], attr_count_[i]};
   }
@@ -144,6 +149,7 @@ class FBMP_API RecordBatch {
   std::vector<uint64_t> line_;
   std::vector<uint32_t> attr_begin_;
   std::vector<uint32_t> attr_count_;
+  std::vector<uint64_t> tags_;  // Empty without tags.
   std::vector<Attribute> attributes_;
   std::vector<char> heap_;  // Text owned by the batch.
 
@@ -166,6 +172,7 @@ class RecordView {
   std::string_view raw() const { return batch_->raw(index_); }
   uint64_t byte_offset() const { return batch_->byte_offset(index_); }
   uint64_t line_number() const { return batch_->line_number(index_); }
+  uint64_t tag_mask() const { return batch_->tag_mask(index_); }
   std::span<const Attribute> attributes() const {
     return batch_->attributes(index_);
   }

@@ -26,6 +26,7 @@ It is a linear scan, so code that reads many keys should walk `r.attributes()` o
 Records come in `RecordBatch`es of up to 4096 records of one input.
 A batch is stored column by column: one array of timestamps, one of flags, one of raw spans, and so on.
 A client can scan one column, for example all timestamps, without touching the rest.
+A session with match tags adds one more column, the tag masks (`tag_masks()`).
 
 ```cpp
 for (const fbmp::RecordBatch& b : results.batches()) {
@@ -56,6 +57,7 @@ With `copy_strings`, every kept record's text is copied into the batch, and the 
 | `bytes` | Size of the input (before UTF-16 became UTF-8). |
 | `records_seen` | Records the parser read. |
 | `records_matched` | Records that passed the filter and were delivered. |
+| `records_tagged` | Records delivered only because a match tag passed ([filters.md](filters.md#match-tags)). 0 without tags. |
 | `malformed` | Records the parser could not read. |
 | `bytes_skipped` | Bytes never parsed (prefilter, `assume_sorted`). |
 

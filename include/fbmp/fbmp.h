@@ -217,6 +217,9 @@ struct Limits {
   uint64_t max_records = 0;
 };
 
+// The most match tags a Session takes (SessionSpec::tags).
+inline constexpr size_t kMaxTags = 63;
+
 struct SessionSpec {
   // The parser: an instance the caller owns (it must outlive the Session),
   // or a name from the Registry with its settings.
@@ -228,6 +231,13 @@ struct SessionSpec {
   const Registry* registry = nullptr;
 
   Filter filter;
+  // Match tags: more filters, tested on every record next to `filter`. A
+  // record is kept when `filter` or any tag passes. Each kept record gets a
+  // tag mask (RecordBatch::tag_mask): bit 0 is set when `filter` passed,
+  // bit k when tags[k - 1] passed. At most kMaxTags. Empty: no mask column,
+  // and parsing works exactly as without tags. Limits::max_records counts
+  // every kept record, tagged or not.
+  std::vector<Filter> tags;
   FieldMask fields = kWantAll;
 
   // Copy every kept record's text into the results, so they do not point
@@ -265,6 +275,7 @@ struct InputResult {
                                  // turned into UTF-8).
   uint64_t records_seen = 0;     // Records the parser read.
   uint64_t records_matched = 0;  // Records that passed the filter.
+  uint64_t records_tagged = 0;   // Records kept only because a tag passed.
   uint64_t malformed = 0;        // Records the parser could not read.
   uint64_t bytes_skipped = 0;    // Bytes never parsed (prefilter, sorted).
 };
