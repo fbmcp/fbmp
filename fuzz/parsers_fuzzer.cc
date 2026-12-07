@@ -79,8 +79,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   spec.limits.max_record_bytes = 512;
   if ((selector & 0x20) != 0) spec.filter = fbmp::Filter::Contains("a");
   const bool tagged = (selector & 0x10) != 0 && (selector & 0x08) != 0;
-  const fbmp::Filter tag = fbmp::Filter::Contains("b") ||
-                           fbmp::Filter::Contains("E", fbmp::Case::kInsensitive);
+  const fbmp::Filter tag =
+      fbmp::Filter::Contains("b") ||
+      fbmp::Filter::Contains("E", fbmp::Case::kInsensitive);
   if (tagged) spec.tags = {tag};
   fbmp::Result<fbmp::Session> s = fbmp::Session::Create(Ctx(), spec);
   if (!s.ok()) abort();

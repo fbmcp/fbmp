@@ -192,8 +192,8 @@ TEST(TagsTest, AssumeSortedKeepsTagsOutsideTheRange) {
   const std::string log = test::MakePatternLog(20000, 4);
   Context ctx(ContextOptions{4});
   SessionSpec spec = PatternSpec();
-  spec.filter = Filter::TimeRange(kLogStart + 5000 * kSecond,
-                                  kLogStart + 6000 * kSecond);
+  spec.filter =
+      Filter::TimeRange(kLogStart + 5000 * kSecond, kLogStart + 6000 * kSecond);
   spec.tags = {Filter::Contains("IllegalStateException")};
   spec.slice_bytes = size_t{64} << 10;
   const std::string expected = Masks(ParseWith(ctx, spec, log));
@@ -242,8 +242,7 @@ TEST(TagsTest, MaxRecordsCountsTaggedRecords) {
     EXPECT_EQ(r.at(i).raw(), full.at(i).raw());
     EXPECT_EQ(r.at(i).tag_mask(), full.at(i).tag_mask());
   }
-  EXPECT_EQ(r.inputs()[0].records_matched + r.inputs()[0].records_tagged,
-            100u);
+  EXPECT_EQ(r.inputs()[0].records_matched + r.inputs()[0].records_tagged, 100u);
 }
 
 // A stream fed in random pieces gives the same masks and counters.
