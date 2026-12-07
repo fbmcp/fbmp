@@ -43,7 +43,7 @@
 
 namespace fbmp {
 
-inline constexpr int kVersionMajor = 2;
+inline constexpr int kVersionMajor = 3;
 inline constexpr int kVersionMinor = 0;
 inline constexpr int kVersionPatch = 0;
 
@@ -427,9 +427,34 @@ class Stream;
 
 // A parser, a compiled filter and options. Build it once and reuse it for
 // any number of inputs and streams, from any number of threads.
+// The most probes an explain session takes.
+inline constexpr size_t kMaxProbes = 4096;
+
 class FBMP_API Session {
  public:
   static Result<Session> Create(Context& ctx, SessionSpec spec);
+
+  // An explain session, for tools that show why records did not match (a
+  // workflow sandbox), never for production parsing. Unlike Create():
+  //  - every record is kept. tag_mask() says what it passed: bit 0 the
+  //    filter, bit k tag k - 1; 0 when it passed nothing. There is always a
+  //    tag column, tags or not. Malformed records are kept too (flagged,
+  //    mask 0) even without keep_malformed.
+  //  - each record gets one bit per probe (RecordBatch::probe_passed), so a
+  //    caller can split its filter into conditions and test each one.
+  //  - nothing is skipped: no literal prefilter, assume_sorted is ignored.
+  // records_matched and records_tagged count as in Create(); max_records
+  // counts kept records only (mask not 0). At most kMaxProbes probes.
+  //
+  // record_limit (0: none) bounds the whole session: it delivers at most that
+  // many records in all, of any mask, over every Parse() and Stream, so a
+  // sandbox reads at most that many lines of an upload. The batch where it is
+  // reached is cut there; the request stops as with max_records (later inputs
+  // of that Parse() kCancelled, a Stream skips the rest of its input), and
+  // later requests deliver nothing. records_seen still counts what was parsed.
+  static Result<Session> CreateExplain(Context& ctx, SessionSpec spec,
+                                       std::vector<Filter> probes,
+                                       uint64_t record_limit = 0);
 
   Session(Session&&) noexcept;
   Session& operator=(Session&&) noexcept;
@@ -451,6 +476,9 @@ class FBMP_API Session {
   const Impl* impl() const { return impl_.get(); }
 
  private:
+  static Result<Session> Build(Context& ctx, SessionSpec spec,
+                               const std::vector<Filter>* probes,
+                               uint64_t record_limit = 0);
   explicit Session(std::shared_ptr<const Impl> impl);
   std::shared_ptr<const Impl> impl_;
 };

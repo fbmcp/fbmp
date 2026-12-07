@@ -113,7 +113,8 @@ TEST(CapiTest, MatchTags) {
   EXPECT_EQ(fbmp_session_tag_count(s), 2u);
 
   const char text[] = "a\nb x\nc y\nd x y\ne\n";
-  fbmp_results* r = fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
+  fbmp_results* r =
+      fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
   ASSERT_EQ(fbmp_results_count(r), 3u);
   EXPECT_EQ(fbmp_results_tag_mask(r, 0), 1u);
   EXPECT_EQ(fbmp_results_tag_mask(r, 1), 2u);
@@ -141,6 +142,62 @@ TEST(CapiTest, MatchTags) {
   EXPECT_EQ(fbmp_results_batch_tags(r, 0), nullptr);
   EXPECT_EQ(fbmp_results_tag_mask(r, 0), 1u);
   EXPECT_EQ(fbmp_results_input_tagged(r, 0), 0u);
+  fbmp_results_destroy(r);
+  fbmp_session_destroy(s);
+  fbmp_context_destroy(ctx);
+}
+
+TEST(CapiTest, ExplainSession) {
+  fbmp_context* ctx = fbmp_context_create(1);
+  fbmp_filter* x = fbmp_filter_text(0, "x", 1, 0);
+  fbmp_filter* y = fbmp_filter_text(0, "y", 1, 0);
+  fbmp_filter* f = fbmp_filter_and(x, y);
+  const fbmp_filter* probes[] = {x, y};
+  fbmp_session* s = nullptr;
+  EXPECT_EQ(fbmp_session_create_explain(ctx, "lines", nullptr, 0, f, nullptr, 0,
+                                        nullptr, 2, 0, nullptr, &s),
+            FBMP_INVALID_ARGUMENT);
+  ASSERT_EQ(fbmp_session_create_explain(ctx, "lines", nullptr, 0, f, nullptr, 0,
+                                        probes, 2, 0, nullptr, &s),
+            FBMP_OK);
+  fbmp_filter_destroy(f);
+  fbmp_filter_destroy(x);
+  fbmp_filter_destroy(y);
+  EXPECT_EQ(fbmp_session_probe_count(s), 2u);
+  EXPECT_EQ(fbmp_session_is_explain(s), 1);
+  EXPECT_EQ(fbmp_session_tag_count(s), 0u);
+
+  const char text[] = "a\nb x\nc y\nd x y\n";
+  fbmp_results* r =
+      fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
+  // Every record is kept; the masks and probes say what each one passed.
+  ASSERT_EQ(fbmp_results_count(r), 4u);
+  const uint64_t* masks = fbmp_results_batch_tags(r, 0);
+  ASSERT_NE(masks, nullptr);
+  EXPECT_EQ(masks[0], 0u);
+  EXPECT_EQ(masks[3], 1u);
+  size_t words = 99;
+  const uint64_t* bits = fbmp_results_batch_probes(r, 0, &words);
+  ASSERT_NE(bits, nullptr);
+  ASSERT_EQ(words, 1u);
+  EXPECT_EQ(bits[0], 0u);
+  EXPECT_EQ(bits[1], 1u);
+  EXPECT_EQ(bits[2], 2u);
+  EXPECT_EQ(bits[3], 3u);
+  EXPECT_EQ(fbmp_results_batch_probes(r, 1, &words), nullptr);
+  EXPECT_EQ(words, 0u);
+  EXPECT_EQ(fbmp_results_input_matched(r, 0), 1u);
+  EXPECT_EQ(fbmp_results_input_seen(r, 0), 4u);
+  fbmp_results_destroy(r);
+  fbmp_session_destroy(s);
+
+  // A normal session is not an explain session and has no probe column.
+  ASSERT_EQ(fbmp_session_create(ctx, "lines", nullptr, 0, nullptr, nullptr, &s),
+            FBMP_OK);
+  EXPECT_EQ(fbmp_session_is_explain(s), 0);
+  EXPECT_EQ(fbmp_session_probe_count(s), 0u);
+  r = fbmp_session_parse_memory(s, "mem", text, sizeof(text) - 1, 0);
+  EXPECT_EQ(fbmp_results_batch_probes(r, 0, &words), nullptr);
   fbmp_results_destroy(r);
   fbmp_session_destroy(s);
   fbmp_context_destroy(ctx);

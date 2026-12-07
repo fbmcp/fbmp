@@ -106,7 +106,7 @@ void fbmp_options_init(fbmp_options* o) {
   o->multiline = 1;
 }
 
-const char* fbmp_version(void) { return "2.0.0"; }
+const char* fbmp_version(void) { return "3.0.0"; }
 
 const char* fbmp_status_name(fbmp_status status) {
   static const char* const kNames[] = {"Ok",
@@ -248,13 +248,20 @@ fbmp_status fbmp_session_create(fbmp_context* ctx, const char* parser_name,
                                     nullptr, 0, options, out);
 }
 
-fbmp_status fbmp_session_create_tagged(
-    fbmp_context* ctx, const char* parser_name, const char* const* config,
-    size_t pairs, const fbmp_filter* filter, const fbmp_filter* const* tags,
-    size_t tag_count, const fbmp_options* options, fbmp_session** out) {
+namespace {
+
+// Shared by the session constructors; `probes` is null except for explain.
+fbmp_status CreateSession(fbmp_context* ctx, const char* parser_name,
+                          const char* const* config, size_t pairs,
+                          const fbmp_filter* filter,
+                          const fbmp_filter* const* tags, size_t tag_count,
+                          const fbmp_filter* const* probes, size_t probe_count,
+                          bool explain, uint64_t record_limit,
+                          const fbmp_options* options, fbmp_session** out) {
   if (ctx == nullptr || parser_name == nullptr || out == nullptr ||
       (pairs != 0 && config == nullptr) ||
-      (tag_count != 0 && tags == nullptr)) {
+      (tag_count != 0 && tags == nullptr) ||
+      (probe_count != 0 && probes == nullptr)) {
     return FBMP_INVALID_ARGUMENT;
   }
   fbmp::SessionSpec spec;
@@ -285,11 +292,49 @@ fbmp_status fbmp_session_create_tagged(
     }
     spec.encoding = static_cast<fbmp::Encoding>(options->encoding);
   }
-  fbmp::Result<fbmp::Session> s =
-      fbmp::Session::Create(ctx->ctx, std::move(spec));
+  fbmp::Result<fbmp::Session> s = [&]() -> fbmp::Result<fbmp::Session> {
+    if (!explain) return fbmp::Session::Create(ctx->ctx, std::move(spec));
+    std::vector<fbmp::Filter> list;
+    list.reserve(probe_count);
+    for (size_t k = 0; k < probe_count; ++k) {
+      if (probes[k] == nullptr) {
+        return fbmp::Status(fbmp::StatusCode::kInvalidArgument);
+      }
+      list.push_back(probes[k]->f);
+    }
+    return fbmp::Session::CreateExplain(ctx->ctx, std::move(spec),
+                                        std::move(list), record_limit);
+  }();
   if (!s.ok()) return ToC(s.status());
   *out = new (std::nothrow) fbmp_session{std::move(*s)};
   return *out != nullptr ? FBMP_OK : FBMP_OUT_OF_MEMORY;
+}
+
+}  // namespace
+
+fbmp_status fbmp_session_create_tagged(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t pairs, const fbmp_filter* filter, const fbmp_filter* const* tags,
+    size_t tag_count, const fbmp_options* options, fbmp_session** out) {
+  return CreateSession(ctx, parser_name, config, pairs, filter, tags, tag_count,
+                       nullptr, 0, false, 0, options, out);
+}
+
+fbmp_status fbmp_session_create_explain(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t pairs, const fbmp_filter* filter, const fbmp_filter* const* tags,
+    size_t tag_count, const fbmp_filter* const* probes, size_t probe_count,
+    uint64_t record_limit, const fbmp_options* options, fbmp_session** out) {
+  return CreateSession(ctx, parser_name, config, pairs, filter, tags, tag_count,
+                       probes, probe_count, true, record_limit, options, out);
+}
+
+size_t fbmp_session_probe_count(const fbmp_session* s) {
+  return s == nullptr ? 0 : s->s.impl()->probe_filters.size();
+}
+
+int fbmp_session_is_explain(const fbmp_session* s) {
+  return s != nullptr && s->s.impl()->explain ? 1 : 0;
 }
 
 size_t fbmp_session_tag_count(const fbmp_session* s) {
@@ -596,6 +641,18 @@ const uint64_t* fbmp_results_batch_tags(const fbmp_results* r,
   if (batch_index >= batches.size()) return nullptr;
   const auto tags = batches[batch_index].tag_masks();
   return tags.empty() ? nullptr : tags.data();
+}
+
+const uint64_t* fbmp_results_batch_probes(const fbmp_results* r,
+                                          size_t batch_index, size_t* words) {
+  if (words != nullptr) *words = 0;
+  if (r == nullptr) return nullptr;
+  const auto& batches = fbmp::ResultsAccess::batches(r->r);
+  if (batch_index >= batches.size()) return nullptr;
+  const fbmp::RecordBatch& b = batches[batch_index];
+  if (b.probe_words() == 0 || b.empty()) return nullptr;
+  if (words != nullptr) *words = b.probe_words();
+  return b.probe_bits().data();
 }
 
 uint64_t fbmp_results_tag_mask(const fbmp_results* r, size_t index) {

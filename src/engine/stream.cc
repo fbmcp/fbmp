@@ -35,16 +35,27 @@ struct Stream::Impl {
 
   void TakeBatch(RecordBatch&& batch) {
     const uint64_t limit = session->opts.limits.max_records;
+    uint64_t kept = internal::KeptCount(batch);
     if (limit != 0) {
       const uint64_t left = limit - delivered;
-      if (batch.size() >= left) {
-        BatchAccess::Truncate(batch, static_cast<size_t>(left));
+      if (kept >= left) {
+        BatchAccess::Truncate(batch, internal::KeptPrefix(batch, left));
+        kept = left;
+        core.set_local_stop(true);
+        action = std::max(action, Action::kSkipRestOfInput);
+      }
+    }
+    if (session->record_limit != 0) {
+      const uint64_t got = internal::TakeRecords(*session, batch.size());
+      if (got < batch.size()) {
+        BatchAccess::Truncate(batch, static_cast<size_t>(got));
+        kept = internal::KeptCount(batch);
         core.set_local_stop(true);
         action = std::max(action, Action::kSkipRestOfInput);
       }
     }
     if (batch.empty()) return;
-    delivered += batch.size();
+    delivered += kept;
     tag_only += internal::TagOnlyCount(batch);
     if (session->opts.on_batch) {
       const Action a = session->opts.on_batch(batch);
@@ -335,6 +346,10 @@ Stream Session::OpenStream(InputInfo info) const {
       !lic.ok()) {
     impl->status = lic;
     impl->action = Action::kStopAll;
+  } else if (internal::RecordLimitReached(*impl_)) {
+    // An explain session whose record_limit is used up reads nothing more.
+    impl->status = Status(StatusCode::kCancelled);
+    impl->action = Action::kSkipRestOfInput;
   }
   return Stream(std::move(impl));
 }

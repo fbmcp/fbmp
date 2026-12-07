@@ -39,6 +39,7 @@ void BatchAccess::Reset(RecordBatch& b, size_t reserve) {
   b.attr_begin_.clear();
   b.attr_count_.clear();
   b.tags_.clear();
+  b.probes_.clear();
   b.attributes_.clear();
   b.heap_.clear();
   if (reserve != 0) {
@@ -74,6 +75,7 @@ void BatchAccess::ResizeRows(RecordBatch& b, size_t n) {
   b.attr_count_.resize(n);
   // The tag column exists only in sessions with tags (SinkCore::NewBatch).
   if (!b.tags_.empty()) b.tags_.resize(n);
+  if (b.probe_words_ != 0) b.probes_.resize(n * b.probe_words_);
 }
 
 void BatchAccess::Truncate(RecordBatch& b, size_t n) {
@@ -88,6 +90,7 @@ void BatchAccess::Truncate(RecordBatch& b, size_t n) {
   b.attr_begin_.resize(n);
   b.attr_count_.resize(n);
   if (!b.tags_.empty()) b.tags_.resize(n);
+  if (b.probe_words_ != 0) b.probes_.resize(n * b.probe_words_);
   b.attributes_.resize(attrs);
 }
 
@@ -184,6 +187,7 @@ SinkCore::SinkCore(const SessionCore* session, bool copy_strings,
       has_filter_(!session->filter.match_all() ||
                   !session->tag_filters.empty()),
       has_tags_(!session->tag_filters.empty()),
+      explain_(session->explain),
       line_numbers_(session->opts.line_numbers),
       sink_(this) {
   sink_.spec_ = &session->spec;
@@ -196,6 +200,11 @@ void SinkCore::NewBatch() {
   }
   BatchAccess::ResizeRows(batch_, RecordBatch::kCapacity);
   if (has_tags_) BatchAccess::tags(batch_).resize(RecordBatch::kCapacity);
+  BatchAccess::set_probe_words(batch_, session_->probe_words);
+  if (session_->probe_words != 0) {
+    BatchAccess::probes(batch_).resize(RecordBatch::kCapacity *
+                                       session_->probe_words);
+  }
   if (attr_hint_ != 0 && BatchAccess::attrs(batch_).capacity() < attr_hint_) {
     BatchAccess::attrs(batch_).reserve(attr_hint_);
   }
@@ -220,6 +229,8 @@ void SinkCore::Bind() {
   offset_ = BatchAccess::offset(batch_).data();
   line_ = BatchAccess::line(batch_).data();
   tags_ = has_tags_ ? BatchAccess::tags(batch_).data() : nullptr;
+  probes_ =
+      session_->probe_words != 0 ? BatchAccess::probes(batch_).data() : nullptr;
   attr_begin_ = BatchAccess::attr_begin(batch_).data();
 }
 
@@ -357,6 +368,24 @@ void SinkCore::Commit(bool malformed) {
   ++counters_->seen;
   if (malformed) [[unlikely]] {
     ++counters_->malformed;
+    if (explain_ && !session_->opts.keep_malformed) {
+      // Explain keeps it anyway, so the caller can say why it is missing:
+      // flagged, mask 0, no probe passed. Nothing else reads it.
+      flags_[row] |= kRecordMalformed;
+      sink_.tf_[row] = kTimeNone;
+      Pop();
+      sink_.attr_count_[row] = 0;
+      tags_[row] = 0;
+      if (probes_ != nullptr) {
+        std::memset(probes_ + row * session_->probe_words, 0,
+                    session_->probe_words * sizeof(uint64_t));
+      }
+      if (copy_) Rebase(row);
+      sink_.row_ = ++row_;
+      if (row_ == RecordBatch::kCapacity) [[unlikely]]
+        Flush();
+      return;
+    }
     if (!session_->opts.keep_malformed) {
       Pop();
       return;
@@ -369,15 +398,22 @@ void SinkCore::Commit(bool malformed) {
   }
   // has_filter_ is also set with tags, so a session with neither pays one
   // test here, as before tags existed.
-  if (has_filter_ && !bypass_filter_) {
-    const bool keep = has_tags_ ? Tag(row)
-                                : session_->filter.Matches(batch_, row);
-    if (!keep) {
-      Pop();
-      return;
+  if (explain_) [[unlikely]] {
+    // Every record is kept; its mask and probe bits say what it passed.
+    const bool kept = Tag(row);
+    if (probes_ != nullptr) Probe(row);
+    if (kept) ++counters_->matched;
+  } else {
+    if (has_filter_ && !bypass_filter_) {
+      const bool keep =
+          has_tags_ ? Tag(row) : session_->filter.Matches(batch_, row);
+      if (!keep) {
+        Pop();
+        return;
+      }
     }
+    ++counters_->matched;
   }
-  ++counters_->matched;
   if (copy_) Rebase(row);
   sink_.row_ = ++row_;
   if (row_ == RecordBatch::kCapacity) [[unlikely]]
@@ -396,12 +432,53 @@ FBMP_NOINLINE bool SinkCore::Tag(size_t row) {
   return mask != 0;
 }
 
+FBMP_NOINLINE void SinkCore::Probe(size_t row) {
+  const std::vector<CompiledFilter>& probes = session_->probe_filters;
+  uint64_t* bits = probes_ + row * session_->probe_words;
+  std::memset(bits, 0, session_->probe_words * sizeof(uint64_t));
+  for (size_t k = 0; k < probes.size(); ++k) {
+    if (probes[k].Matches(batch_, row)) bits[k / 64] |= uint64_t{1} << (k % 64);
+  }
+}
+
 uint64_t TagOnlyCount(const RecordBatch& batch) {
   uint64_t n = 0;
   for (uint64_t mask : batch.tag_masks()) {
-    n += (mask & 1) == 0 ? 1 : 0;
+    n += mask != 0 && (mask & 1) == 0 ? 1 : 0;
   }
   return n;
+}
+
+uint64_t KeptCount(const RecordBatch& batch) {
+  if (batch.tag_masks().empty()) return batch.size();
+  uint64_t n = 0;
+  for (uint64_t mask : batch.tag_masks()) n += mask != 0 ? 1 : 0;
+  return n;
+}
+
+uint64_t TakeRecords(const SessionCore& s, uint64_t n) {
+  if (s.record_limit == 0 || n == 0) return n;
+  uint64_t used = s.records_delivered.load(std::memory_order_relaxed);
+  for (;;) {
+    const uint64_t take =
+        used >= s.record_limit ? 0 : std::min(n, s.record_limit - used);
+    if (take == 0) return 0;
+    if (s.records_delivered.compare_exchange_weak(used, used + take,
+                                                  std::memory_order_relaxed)) {
+      return take;
+    }
+  }
+}
+
+size_t KeptPrefix(const RecordBatch& batch, uint64_t n) {
+  const std::span<const uint64_t> masks = batch.tag_masks();
+  if (masks.empty())
+    return n < batch.size() ? static_cast<size_t>(n) : batch.size();
+  uint64_t kept = 0;
+  for (size_t i = 0; i < masks.size(); ++i) {
+    if (masks[i] != 0 && ++kept == n) return i + 1;
+  }
+  return masks.size();
 }
 
 }  // namespace fbmp::internal

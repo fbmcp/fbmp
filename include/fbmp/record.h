@@ -104,6 +104,11 @@ class FBMP_API RecordBatch {
   std::span<const uint64_t> line_numbers() const { return line_; }
   // The tag masks (SessionSpec::tags). Empty when the session has no tags.
   std::span<const uint64_t> tag_masks() const { return tags_; }
+  // Explain sessions only (Session::CreateExplain): probe_words() words per
+  // record; bit k % 64 of word k / 64 is set when probe k passed. Empty and
+  // 0 in every other session.
+  size_t probe_words() const { return probe_words_; }
+  std::span<const uint64_t> probe_bits() const { return probes_; }
 
   // One record at a time.
   int64_t timestamp_ns(size_t i) const { return timestamp_ns_[i]; }
@@ -117,8 +122,14 @@ class FBMP_API RecordBatch {
   // 1-based line of the record's first line; 0 if line numbers are off.
   uint64_t line_number(size_t i) const { return line_[i]; }
   // Which filters the record passed: bit 0 the session's filter, bit k its
-  // tag k - 1. Without tags every kept record passed the filter: 1.
+  // tag k - 1. Without tags every kept record passed the filter: 1. In an
+  // explain session a record that passed nothing is kept too, with mask 0.
   uint64_t tag_mask(size_t i) const { return tags_.empty() ? 1 : tags_[i]; }
+  // Did record i pass probe k? Explain sessions only; false otherwise.
+  bool probe_passed(size_t i, size_t k) const {
+    if (k / 64 >= probe_words_) return false;
+    return (probes_[i * probe_words_ + k / 64] >> (k % 64)) & 1;
+  }
   std::span<const Attribute> attributes(size_t i) const {
     return {attributes_.data() + attr_begin_[i], attr_count_[i]};
   }
@@ -149,7 +160,9 @@ class FBMP_API RecordBatch {
   std::vector<uint64_t> line_;
   std::vector<uint32_t> attr_begin_;
   std::vector<uint32_t> attr_count_;
-  std::vector<uint64_t> tags_;  // Empty without tags.
+  std::vector<uint64_t> tags_;    // Empty without tags.
+  std::vector<uint64_t> probes_;  // [size() * probe_words_]; explain only.
+  size_t probe_words_ = 0;
   std::vector<Attribute> attributes_;
   std::vector<char> heap_;  // Text owned by the batch.
 

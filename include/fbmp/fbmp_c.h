@@ -165,6 +165,26 @@ FBMP_API fbmp_status fbmp_session_create_tagged(
     size_t config_pairs, const fbmp_filter* filter,
     const fbmp_filter* const* tags, size_t tag_count,
     const fbmp_options* options, fbmp_session** out);
+/* An explain session, for a workflow sandbox only, never for production
+ * parsing (fbmp::Session::CreateExplain). Every record is kept: its tag
+ * mask says what it passed (0: nothing), and each of the probe_count
+ * probes (at most 4096) sets one bit of the record's probe words
+ * (fbmp_results_batch_probes). No prefilter; assume_sorted is ignored;
+ * malformed records are kept with mask 0. probes may be NULL when
+ * probe_count is 0. record_limit (0: none): the session delivers at most
+ * that many records in all, of any mask, over every parse and stream; the
+ * batch where it is reached is cut there and the request stops as with
+ * max_records. */
+FBMP_API fbmp_status fbmp_session_create_explain(
+    fbmp_context* ctx, const char* parser_name, const char* const* config,
+    size_t config_pairs, const fbmp_filter* filter,
+    const fbmp_filter* const* tags, size_t tag_count,
+    const fbmp_filter* const* probes, size_t probe_count, uint64_t record_limit,
+    const fbmp_options* options, fbmp_session** out);
+/* The number of probes of an explain session (0 for any other). */
+FBMP_API size_t fbmp_session_probe_count(const fbmp_session* s);
+/* 1 for an explain session, else 0. */
+FBMP_API int fbmp_session_is_explain(const fbmp_session* s);
 /* The number of match tags of the session (0 without tags). */
 FBMP_API size_t fbmp_session_tag_count(const fbmp_session* s);
 FBMP_API void fbmp_session_destroy(fbmp_session* s);
@@ -305,6 +325,12 @@ FBMP_API fbmp_status fbmp_results_batch(const fbmp_results* r,
  * passed; bit k: tag k - 1 passed. */
 FBMP_API const uint64_t* fbmp_results_batch_tags(const fbmp_results* r,
                                                  size_t batch_index);
+/* Explain sessions: the probe bits of a batch, *words per record ([count *
+ * *words] of its view; bit k % 64 of word k / 64: probe k passed). NULL and
+ * *words = 0 for other sessions, an empty batch or a bad batch_index. */
+FBMP_API const uint64_t* fbmp_results_batch_probes(const fbmp_results* r,
+                                                   size_t batch_index,
+                                                   size_t* words);
 /* The tag mask of one record: 1 when the session has no tags, 0 for a bad
  * index. */
 FBMP_API uint64_t fbmp_results_tag_mask(const fbmp_results* r, size_t index);

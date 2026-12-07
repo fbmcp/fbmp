@@ -63,6 +63,27 @@ Every part is compiled once on its own to set its bit, and once more as one OR f
 and the time range (`Session::Create`, `src/engine/session.cc`). `RecordSink::Commit()` tests the filter and every tag
 on each record, so a mask always lists every part that passed (`src/engine/sink.cc`).
 
+## Explain sessions
+
+An explain session answers "why was this line not kept?". It is for fbmcp-w's workflow sandbox only: no setting
+turns it on, and production sessions never take this path. `Session::CreateExplain(ctx, spec, probes, record_limit)`
+makes one (`include/fbmp/fbmp.h`); C: `fbmp_session_create_explain`.
+
+| What | In an explain session |
+|---|---|
+| Records | Every record is kept. The tag mask is 0 for a record that passed neither the filter nor a tag, so there is always a mask column. Malformed records are kept too, with mask 0. |
+| Probes | Up to `kMaxProbes` (4096) extra filters, usually one per leaf condition of the filter. Each record gets one bit per probe: `RecordBatch::probe_passed(i, k)`, the raw words in `probe_bits()`. Probes do not change the mask. |
+| Prefilter, `assume_sorted` | Off. Every line is parsed, so a line the prefilter would skip still gets its verdict. |
+| Counters | `records_matched` and `records_tagged` count as in a normal session. `records_seen` counts every line, so it can be higher than a normal session's. |
+| `max_records` | Counts records with a mask other than 0, as in a normal session. |
+| `record_limit` | 0: none. The session delivers at most this many records in all, of any mask, over every `Parse()` and `Stream`: the sandbox's line limit. The batch where it is reached is cut at that record; the request stops as with `max_records` (later inputs of that `Parse()` are `kCancelled`, a `Stream` skips the rest of its input), and later requests deliver nothing. `records_seen` still counts what was parsed. |
+
+The caller evaluates its own filter tree from the probe bits (fbmcp-w: `Sandbox/FilterExplainer.cs`), so fbmp does
+not have to report node numbers of its compiled tree, which it reorders (see below). Tests: `tests/explain_test.cc`.
+Fuzzing: `fuzz/explain_fuzzer.cc` checks, on arbitrary bytes and every built-in parser, that the probes agree with the
+filter, that the records with a mask equal a normal session's, that a stream fed in pieces gives the same verdicts,
+and that a record limit gives exactly the first records.
+
 ## C API
 
 The C API builds the same tree with functions; every filter must be destroyed, and combinators copy their arguments:

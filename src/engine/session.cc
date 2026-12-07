@@ -380,10 +380,20 @@ class Sequencer {
         continue;
       }
       if (s_.opts.line_numbers) BatchAccess::AddLineBase(b, base);
+      uint64_t kept = KeptCount(b);
       if (limit != 0) {
         const uint64_t left = limit - delivered_;
-        if (b.size() >= left) {
-          BatchAccess::Truncate(b, static_cast<size_t>(left));
+        if (kept >= left) {
+          BatchAccess::Truncate(b, KeptPrefix(b, left));
+          kept = left;
+          stop_->store(true);
+        }
+      }
+      if (s_.record_limit != 0) {
+        const uint64_t got = TakeRecords(s_, b.size());
+        if (got < b.size()) {
+          BatchAccess::Truncate(b, static_cast<size_t>(got));
+          kept = KeptCount(b);
           stop_->store(true);
         }
       }
@@ -391,9 +401,9 @@ class Sequencer {
         if (pool_ != nullptr) pool_->Put(std::move(b));
         continue;
       }
-      delivered_ += b.size();
+      delivered_ += kept;
       const uint64_t tag_only = TagOnlyCount(b);
-      ir.records_matched += b.size() - tag_only;
+      ir.records_matched += kept - tag_only;
       ir.records_tagged += tag_only;
       if (s_.opts.on_batch) {
         const Action a = s_.opts.on_batch(b);
@@ -447,6 +457,11 @@ Results RunParse(const SessionCore& s, std::vector<Input> inputs,
     irs[i].info = inputs[i].info();
     irs[i].bytes = inputs[i].size();
     infos[i] = std::make_shared<InputInfo>(inputs[i].info());
+  }
+  if (RecordLimitReached(s)) {
+    for (InputResult& ir : irs) ir.status = Status(StatusCode::kCancelled);
+    ResultsAccess::Seal(results);
+    return results;
   }
   std::atomic<bool> stop{false};
   const int threads = use_pool ? s.ctx->pool.parallelism() : 1;
@@ -668,6 +683,19 @@ Session& Session::operator=(Session&&) noexcept = default;
 Session::~Session() = default;
 
 Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
+  return Build(ctx, std::move(spec), nullptr);
+}
+
+Result<Session> Session::CreateExplain(Context& ctx, SessionSpec spec,
+                                       std::vector<Filter> probes,
+                                       uint64_t record_limit) {
+  if (probes.size() > kMaxProbes) return Status(StatusCode::kInvalidArgument);
+  return Build(ctx, std::move(spec), &probes, record_limit);
+}
+
+Result<Session> Session::Build(Context& ctx, SessionSpec spec,
+                               const std::vector<Filter>* probes,
+                               uint64_t record_limit) {
   if (Status lic = license::CheckCachedLicense(ctx.impl()->license);
       !lic.ok()) {
     return lic;
@@ -689,7 +717,9 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
   if (spec.tags.size() > kMaxTags) {
     return Status(StatusCode::kInvalidArgument);
   }
-  if (spec.tags.empty()) {
+  impl->explain = probes != nullptr;
+  impl->record_limit = record_limit;
+  if (spec.tags.empty() && !impl->explain) {
     Result<internal::CompiledFilter> cf = internal::CompiledFilter::Compile(
         spec.filter, impl->caps, impl->parser);
     if (!cf.ok()) return cf.status();
@@ -715,13 +745,26 @@ Result<Session> Session::Create(Context& ctx, SessionSpec spec) {
   }
 
   impl->spec.fields = spec.fields | impl->filter.needed_fields();
+  if (impl->explain) {
+    impl->probe_filters.reserve(probes->size());
+    for (const Filter& probe : *probes) {
+      Result<internal::CompiledFilter> cf =
+          internal::CompiledFilter::Compile(probe, impl->caps, impl->parser);
+      if (!cf.ok()) return cf.status();
+      impl->spec.fields |= cf->needed_fields();
+      impl->probe_filters.push_back(std::move(*cf));
+    }
+    impl->probe_words = (probes->size() + 63) / 64;
+    // Nothing may be skipped: every record must be parsed and explained.
+    spec.assume_sorted = false;
+  }
   if (spec.assume_sorted) impl->spec.fields |= kWantTimestamp;
   impl->spec.multiline = spec.multiline;
   impl->spec.max_record_bytes = spec.limits.max_record_bytes;
   impl->spec.default_year =
       spec.default_year != 0 ? spec.default_year : internal::CurrentYear();
 
-  if (!impl->filter.required_literals().empty()) {
+  if (!impl->explain && !impl->filter.required_literals().empty()) {
     impl->searcher.Build(impl->filter.required_literals(),
                          impl->filter.literals_case_insensitive(),
                          impl->ctx->simd);

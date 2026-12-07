@@ -43,6 +43,10 @@ class BatchAccess {
   static std::vector<Span>& raw(RecordBatch& b) { return b.raw_; }
   static std::vector<uint64_t>& offset(RecordBatch& b) { return b.offset_; }
   static std::vector<uint64_t>& tags(RecordBatch& b) { return b.tags_; }
+  static std::vector<uint64_t>& probes(RecordBatch& b) { return b.probes_; }
+  static void set_probe_words(RecordBatch& b, size_t words) {
+    b.probe_words_ = words;
+  }
   static std::vector<uint64_t>& line(RecordBatch& b) { return b.line_; }
   static std::vector<uint32_t>& attr_begin(RecordBatch& b) {
     return b.attr_begin_;
@@ -122,7 +126,27 @@ struct SessionCore {
   std::vector<CompiledFilter> tag_filters;
   LiteralSearcher searcher;  // valid() when the prefilter is on.
   SessionSpec opts;          // Filter and parser fields unused.
+  // Explain sessions (Session::CreateExplain): every record is kept, the
+  // filter and tags set its mask (always a tag column), and each probe sets
+  // one bit of its probe column. No prefilter, no sorted-input skipping.
+  bool explain = false;
+  std::vector<CompiledFilter> probe_filters;
+  size_t probe_words = 0;
+  // Explain sessions: the most records delivered in all, over every request
+  // (0: no limit), and how many were. The only mutable state of a session.
+  uint64_t record_limit = 0;
+  mutable std::atomic<uint64_t> records_delivered{0};
 };
+
+// Takes up to `n` records from the session's record_limit and returns how
+// many it may deliver (`n` without a limit).
+uint64_t TakeRecords(const SessionCore& s, uint64_t n);
+// True once the session's record_limit is used up: a new request or stream
+// then reads nothing (its inputs are kCancelled).
+inline bool RecordLimitReached(const SessionCore& s) {
+  return s.record_limit != 0 &&
+         s.records_delivered.load(std::memory_order_relaxed) >= s.record_limit;
+}
 
 // Counters of one slice or stream.
 struct Counters {
@@ -132,8 +156,15 @@ struct Counters {
   uint64_t skipped_bytes = 0;
 };
 
-// Records of `batch` kept only because a tag passed (bit 0 clear).
+// Records of `batch` kept only because a tag passed (bit 0 clear, mask not
+// 0).
 uint64_t TagOnlyCount(const RecordBatch& batch);
+// Records of `batch` that passed the filter or a tag. Every record outside
+// explain sessions; in one, records with mask 0 are not counted.
+uint64_t KeptCount(const RecordBatch& batch);
+// The number of leading records of `batch` that hold its first `n` kept
+// records (all of it when it has fewer), for Limits::max_records.
+size_t KeptPrefix(const RecordBatch& batch, uint64_t n);
 
 // Receives full batches from a SinkCore.
 class BatchConsumer {
@@ -244,6 +275,8 @@ class SinkCore {
   // Tests the filter and every tag on a record and stores its mask. False
   // when none passed.
   bool Tag(size_t row);
+  // Explain sessions: tests every probe on a record and stores its bits.
+  void Probe(size_t row);
   void Rebase(size_t row);
 
   const SessionCore* session_;
@@ -251,6 +284,7 @@ class SinkCore {
   bool copy_;
   bool has_filter_ = false;
   bool has_tags_ = false;
+  bool explain_ = false;
   bool line_numbers_ = true;
   bool bypass_filter_ = false;
   bool local_stop_ = false;
@@ -261,7 +295,8 @@ class SinkCore {
   Span* raw_ = nullptr;
   uint64_t* offset_ = nullptr;
   uint64_t* line_ = nullptr;
-  uint64_t* tags_ = nullptr;  // nullptr without tags.
+  uint64_t* tags_ = nullptr;    // nullptr without tags.
+  uint64_t* probes_ = nullptr;  // nullptr outside explain sessions.
   uint32_t* attr_begin_ = nullptr;
   size_t attr_hint_ = 0;
   size_t heap_hint_ = 0;

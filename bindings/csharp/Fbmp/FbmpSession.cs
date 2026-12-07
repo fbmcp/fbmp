@@ -90,6 +90,41 @@ public sealed unsafe class FbmpSession : IDisposable
         FbmpFilter? filter = null,
         FbmpSessionOptions? options = null,
         IReadOnlyList<FbmpFilter>? tags = null)
+        : this(context, parser, settings, filter, options, tags, probes: null)
+    {
+    }
+
+    /// <summary>
+    /// An explain session, for a workflow sandbox only, never for production parsing. Every record is kept:
+    /// <see cref="FbmpBatchView.TagMask"/> says what it passed (0: nothing; there is always a tag column), and each
+    /// probe (at most 4096) sets one bit, read with <see cref="FbmpBatchView.ProbePassed"/>. No literal prefilter;
+    /// <see cref="FbmpSessionOptions.AssumeSorted"/> is ignored; malformed records are kept with mask 0.
+    /// <paramref name="recordLimit"/> (0: none): the session delivers at most that many records in all, of any mask,
+    /// over every parse and stream; the batch where it is reached is cut there and the parse stops.
+    /// </summary>
+    public static FbmpSession CreateExplain(
+        FbmpContext context,
+        string parser,
+        IReadOnlyDictionary<string, string>? settings,
+        FbmpFilter? filter,
+        FbmpSessionOptions? options,
+        IReadOnlyList<FbmpFilter>? tags,
+        IReadOnlyList<FbmpFilter> probes,
+        ulong recordLimit = 0)
+    {
+        ArgumentNullException.ThrowIfNull(probes);
+        return new FbmpSession(context, parser, settings, filter, options, tags, probes, recordLimit);
+    }
+
+    private FbmpSession(
+        FbmpContext context,
+        string parser,
+        IReadOnlyDictionary<string, string>? settings,
+        FbmpFilter? filter,
+        FbmpSessionOptions? options,
+        IReadOnlyList<FbmpFilter>? tags,
+        IReadOnlyList<FbmpFilter>? probes,
+        ulong recordLimit = 0)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrEmpty(parser);
@@ -134,21 +169,43 @@ public sealed unsafe class FbmpSession : IDisposable
             tagsRaw[k] = tag.Handle.DangerousGetHandle();
         }
 
-        int status = FbmpNative.fbmp_session_create_tagged(
-            context.Handle.DangerousGetHandle(), arena.Str(parser), config, (nuint)(pairs.Count / 2),
-            filterRaw, tagsRaw, (nuint)tagCount, &native, out nint session);
+        int probeCount = probes?.Count ?? 0;
+        nint* probesRaw = (nint*)arena.Alloc((nuint)(Math.Max(probeCount, 1) * sizeof(nint)));
+        for (int k = 0; k < probeCount; k++)
+        {
+            FbmpFilter probe = probes![k] ?? throw new ArgumentException("A probe is null.", nameof(probes));
+            ObjectDisposedException.ThrowIf(probe.Handle.IsClosed, probe);
+            probesRaw[k] = probe.Handle.DangerousGetHandle();
+        }
+
+        int status = probes is null
+            ? FbmpNative.fbmp_session_create_tagged(
+                context.Handle.DangerousGetHandle(), arena.Str(parser), config, (nuint)(pairs.Count / 2),
+                filterRaw, tagsRaw, (nuint)tagCount, &native, out nint session)
+            : FbmpNative.fbmp_session_create_explain(
+                context.Handle.DangerousGetHandle(), arena.Str(parser), config, (nuint)(pairs.Count / 2),
+                filterRaw, tagsRaw, (nuint)tagCount, probesRaw, (nuint)probeCount, recordLimit, &native, out session);
         GC.KeepAlive(filter);
         GC.KeepAlive(tags);
+        GC.KeepAlive(probes);
         if (status != 0)
         {
             throw new FbmpException((FbmpStatus)status, $"Cannot create a '{parser}' session");
         }
         Handle = HandleExtensions.Wrap<FbmpSessionHandle>(session);
         TagCount = tagCount;
+        ProbeCount = probeCount;
+        IsExplain = probes is not null;
     }
 
     /// <summary>The number of match tags (0 without tags).</summary>
     public int TagCount { get; }
+
+    /// <summary>The number of probes of an explain session (0 for any other).</summary>
+    public int ProbeCount { get; }
+
+    /// <summary>True for a session made by <see cref="CreateExplain"/>.</summary>
+    public bool IsExplain { get; }
 
     /// <summary>True if a parser type of that name is registered.</summary>
     public static bool ParserExists(string name)

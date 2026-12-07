@@ -158,6 +158,12 @@ internal static unsafe partial class FbmpNative
         nint ctx, byte* parserName, byte** config, nuint configPairs, nint filter, nint* tags, nuint tagCount,
         FbmpOptionsNative* options, out nint session);
     [LibraryImport(Lib)] internal static partial nuint fbmp_session_tag_count(nint s);
+    [LibraryImport(Lib)]
+    internal static partial int fbmp_session_create_explain(
+        nint ctx, byte* parserName, byte** config, nuint configPairs, nint filter, nint* tags, nuint tagCount,
+        nint* probes, nuint probeCount, ulong recordLimit, FbmpOptionsNative* options, out nint session);
+    [LibraryImport(Lib)] internal static partial nuint fbmp_session_probe_count(nint s);
+    [LibraryImport(Lib)] internal static partial int fbmp_session_is_explain(nint s);
     [LibraryImport(Lib)] internal static partial void fbmp_session_destroy(nint s);
 
     [LibraryImport(Lib)] internal static partial int fbmp_unregister_parser(byte* name);
@@ -194,6 +200,7 @@ internal static unsafe partial class FbmpNative
     [LibraryImport(Lib)] internal static partial nuint fbmp_results_batch_count(nint r);
     [LibraryImport(Lib)] internal static partial int fbmp_results_batch(nint r, nuint batchIndex, FbmpBatchViewNative* outView);
     [LibraryImport(Lib)] internal static partial ulong* fbmp_results_batch_tags(nint r, nuint batchIndex);
+    [LibraryImport(Lib)] internal static partial ulong* fbmp_results_batch_probes(nint r, nuint batchIndex, out nuint words);
     [LibraryImport(Lib)] internal static partial ulong fbmp_results_tag_mask(nint r, nuint index);
     [LibraryImport(Lib)] internal static partial nuint fbmp_results_input_count(nint r);
     [LibraryImport(Lib)] internal static partial int fbmp_results_input_status(nint r, nuint input);

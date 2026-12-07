@@ -51,7 +51,8 @@ public sealed unsafe class FbmpResults : IDisposable, IEnumerable<FbmpRecord>
         {
             throw new FbmpException((FbmpStatus)status, "fbmp_results_batch failed");
         }
-        return new FbmpBatchView(native, FbmpNative.fbmp_results_batch_tags(Raw, (nuint)batchIndex));
+        ulong* probes = FbmpNative.fbmp_results_batch_probes(Raw, (nuint)batchIndex, out nuint words);
+        return new FbmpBatchView(native, FbmpNative.fbmp_results_batch_tags(Raw, (nuint)batchIndex), probes, (int)words);
     }
 
     public FbmpRecord this[int index]
@@ -229,11 +230,28 @@ public readonly unsafe struct FbmpBatchView
 
     private readonly FbmpBatchViewNative _native;
     private readonly ulong* _tags;
+    private readonly ulong* _probes;
+    private readonly int _probeWords;
 
-    internal FbmpBatchView(FbmpBatchViewNative native, ulong* tags = null)
+    internal FbmpBatchView(FbmpBatchViewNative native, ulong* tags = null, ulong* probes = null, int probeWords = 0)
     {
         _native = native;
         _tags = tags;
+        _probes = probes;
+        _probeWords = probes == null ? 0 : probeWords;
+    }
+
+    /// <summary>Explain sessions only: the probe words per record (0 for any other session).</summary>
+    public int ProbeWords => _probeWords;
+
+    /// <summary>Explain sessions only: did record <paramref name="i"/> pass probe <paramref name="k"/>? False otherwise.</summary>
+    public bool ProbePassed(int i, int k)
+    {
+        if (_probes == null || k < 0 || k / 64 >= _probeWords || (uint)i >= (uint)Count)
+        {
+            return false;
+        }
+        return ((_probes[(long)i * _probeWords + k / 64] >> (k % 64)) & 1) != 0;
     }
 
     public int Count => checked((int)_native.Count);

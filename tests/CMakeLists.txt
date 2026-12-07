@@ -26,6 +26,7 @@ add_executable(fbmp_tests
   simd_test.cc
   stream_test.cc
   tags_test.cc
+  explain_test.cc
   text_util_test.cc)
 target_link_libraries(fbmp_tests PRIVATE fbmp fbmp_libdeflate_compress
   GTest::gtest_main)
