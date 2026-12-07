@@ -97,6 +97,5 @@ It adds the line count of earlier slices to the line numbers, applies `max_recor
 The batch stores the record column by column (`include/fbmp/record.h`).
 Its text spans point into the file's buffer, which the batch keeps alive.
 The client reads it with `RecordView` (C++) or `fbmp_results_get` / `fbmp_results_batch` (C).
-In fbmcp, fbmcp-w then turns each record into one NDJSON line for fbmdr (see [system.md](system.md)).
 
 Related: [performance/prefilter.md](performance/prefilter.md), [performance/parallelism.md](performance/parallelism.md), [features/record.md](features/record.md).

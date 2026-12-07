@@ -11,8 +11,6 @@ fbmp is a fast bare metal parser for log files: a C++20 library with a C API.
 It reads logs of any format (pattern templates, JSONL, syslog, logfmt, CSV, or your own parser) and returns every record in one shape: a timestamp plus key-value attributes.
 On the way it keeps only the records that pass a filter, using a SIMD search to skip records that cannot match.
 
-In the fbmcp system it is the parse stage that fbmcp-w runs between fbme (extract) and fbmdr (report); see [docs/system.md](docs/system.md).
-
 ```cpp
 fbmp::Context ctx;
 auto session = fbmp::Session::Create(ctx, {
@@ -41,7 +39,6 @@ macOS ARM64 is the tested platform. The Windows code paths (file mapping, AVX2 k
 
 ## Documentation
 
-- [docs/system.md](docs/system.md): the fbmcp system and where fbmp fits.
 - [docs/architecture.md](docs/architecture.md): the modules of fbmp and how they connect.
 - [docs/data-flow.md](docs/data-flow.md): one log file followed from bytes to records.
 - Features:

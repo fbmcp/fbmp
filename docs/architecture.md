@@ -5,6 +5,31 @@ A client makes one `Context`, builds a `Session` from it, and parses `Input`s or
 The engine does everything that is the same for every log format: reading, slicing, threads, the SIMD prefilter, filtering, batching and ordering.
 A `Parser` only turns a block of bytes into records.
 
+## Context
+
+fbmp runs inside its caller's process. It has no network code.
+
+```mermaid
+flowchart LR
+  app["Caller<br/>(C++, C, or .NET through bindings/csharp)"]
+  subgraph proc["Caller's process"]
+    api["fbmp API<br/>fbmp.h (C++), fbmp_c.h (C)"]
+    lib["libfbmp"]
+    plug["Parser plugins<br/>(shared libraries, C ABI)"]
+    cparse["Parsers written by the caller<br/>(C function table, C#)"]
+  end
+  lic[("fbmp.lic<br/>or token string")]
+  in[("Log input: files, folders, byte ranges<br/>of a file, deflate ranges, memory,<br/>or a stream fed piece by piece")]
+  res["Results: record batches<br/>(time, raw line, attributes)<br/>or on_batch callback"]
+
+  app --> api --> lib
+  lic --> lib
+  in --> lib
+  plug --> lib
+  cparse --> lib
+  lib --> res --> app
+```
+
 ## Modules
 
 | Path | Responsibility |
@@ -19,6 +44,7 @@ A `Parser` only turns a block of bytes into records.
 | `src/platform/` | OS code: files and memory maps, shared libraries, CPU and RAM detection, the thread pool and the CPU governor. POSIX and Windows versions. |
 | `src/license/` | Finds and verifies the license token (Ed25519, no external crypto library). |
 | `src/capi/` | The C API, a thin layer over the C++ API. |
+| `bindings/csharp/Fbmp/` | The .NET binding: P/Invoke over `fbmp_c.h`, with the C structs mirrored. |
 | `parsers/contrib/` | Parsers compiled into the library with `FBMP_EXTRA_PARSERS` (example: `example_kv`). |
 | `third_party/` | simdjson (JSONL) and libdeflate (deflate, CRC-32), vendored. |
 | `examples/` | A parser plugin (`plugin_colon/`), a parser written in C# (`csharp/`). |
@@ -26,31 +52,61 @@ A `Parser` only turns a block of bytes into records.
 
 ## How the parts connect
 
-```
-Client ──► Context ─── owns ──► ThreadPool (+ CpuGovernor), SIMD level, limits, license
-             │
-             ▼
-           Session ─── holds ─► Parser (from Registry or the caller)
-             │                  CompiledFilter + LiteralSearcher (prefilter)
-             │                  ParseSpec (projection, multiline, year)
-             │
-   Parse(inputs) / OpenStream()
-             │
-             ▼
-   loader ──► slices ──► workers: prefilter → Parser::ParseBlock → RecordSink → filter
-                                                                    │
-                                                                    ▼
-                                              Sequencer ──► Results / on_batch callback
+```mermaid
+flowchart TB
+  client["Client"] --> ctx["Context<br/>ThreadPool + CpuGovernor,<br/>SIMD level, limits, license"]
+  ctx --> sess["Session (immutable)<br/>Parser, CompiledFilter,<br/>LiteralSearcher, ParseSpec"]
+  reg["Registry<br/>built-in, compiled-in,<br/>plugin and C parsers"] --> sess
+  sess -- "Parse(inputs) / OpenStream()" --> loader["loader<br/>mmap, read, gather,<br/>deflate, caller's decoder"]
+  loader --> slices["slices"]
+  slices --> workers["workers (thread pool)"]
+  subgraph worker["per slice"]
+    pre["SIMD prefilter<br/>skip blocks that cannot match"] --> pb["Parser::ParseBlock"]
+    pb --> sink["RecordSink<br/>Begin, SetTime, AddAttribute, Commit"]
+    sink --> filt["filter on Commit<br/>(rejected records dropped)"]
+  end
+  workers --> pre
+  filt --> seq["Sequencer<br/>input order, line numbers,<br/>max_records"]
+  seq --> out["Results / on_batch callback"]
 ```
 
-- **Context** (`src/engine/session.cc:615`) resolves limits once (`ResolveContext`, `session.cc:64`): thread count, memory budget, CPU limit. It starts the thread pool, picks the SIMD level, and verifies the license. It is shared by all sessions and is thread-safe.
-- **Session** (`Session::Create`, `session.cc:668`) is built once and is immutable. It makes the parser, compiles the filter, builds the literal searcher, and works out which record parts the parser must fill. One session serves any number of threads and inputs.
+- **Context** (`src/engine/session.cc:630`) resolves limits once (`ResolveContext`, `session.cc:63`): thread count, memory budget, CPU limit. It starts the thread pool, picks the SIMD level, and verifies the license. It is shared by all sessions and is thread-safe.
+- **Session** (`Session::Create`, `session.cc:684`) is built once and is immutable. It makes the parser, compiles the filter, builds the literal searcher, and works out which record parts the parser must fill. One session serves any number of threads and inputs.
 - **Parser** (`include/fbmp/parser.h:202`) is immutable too. Per-thread scratch goes into a `ParserState` made by `NewThreadState()`; per-input state (a CSV header map) is made by `BeginInput()`. The engine calls `ParseBlock()` once per block of many records, not once per line.
 - **RecordSink** (`parser.h:128`, `src/engine/sink.cc`) is how a parser writes records: `Begin`, `SetTime`, `AddAttribute*`, then `Commit`. `Commit` runs the compiled filter on the record at once; a rejected record is dropped before the next one starts.
-- **Sequencer** (`session.cc:305`) receives each slice's batches and hands them out strictly in input order. It fixes line numbers, applies `max_records`, and calls the batch callback.
+- **Sequencer** (`session.cc:303`) receives each slice's batches and hands them out strictly in input order. It fixes line numbers, applies `max_records`, and calls the batch callback.
 - **Registry** (`parser.h:338`, `src/parsers/registry.cc`) maps names to parser providers. The global registry holds the built-in parsers and any compiled in; plugins and in-process C parsers are added at run time.
 
 The engine sees only `Parser`. A built-in parser, a parser from a plugin file, and a parser written in C# all look the same to it (see [features/custom-parsers.md](features/custom-parsers.md)).
+
+### One parse, in order
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App as Client
+  participant C as Context
+  participant S as Session
+  participant L as loader
+  participant W as Worker threads
+  participant P as Parser
+  participant Q as Sequencer
+
+  App->>C: create (limits, license)
+  C->>C: resolve limits, start pool, pick SIMD, verify license
+  App->>S: Session::Create(ctx, spec)
+  S->>S: make parser, compile filter, build literal searcher
+  App->>S: Parse(inputs)
+  S->>L: bytes of each input
+  L-->>W: slices
+  par each slice
+    W->>W: prefilter
+    W->>P: ParseBlock
+    P->>W: records through RecordSink (filtered on Commit)
+    W->>Q: batches of the slice
+  end
+  Q-->>App: batches in input order (Results or callback)
+```
 
 ## Build-time options
 
@@ -65,6 +121,5 @@ The engine sees only `Parser`. A built-in parser, a parser from a plugin file, a
 
 ## Related pages
 
-- [system.md](system.md): the whole fbmcp system.
 - [data-flow.md](data-flow.md): one input from bytes to records.
 - [features/](features/) and [performance/](performance/): what fbmp offers and how it is fast.
