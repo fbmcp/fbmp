@@ -13,3 +13,4 @@ examples/csharp/obj/
 # .NET build output (bindings/csharp)
 bin/
 obj/
+.fbmcp-local/

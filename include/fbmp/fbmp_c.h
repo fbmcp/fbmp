@@ -83,6 +83,7 @@ typedef struct fbmp_options {
 FBMP_API void fbmp_options_init(fbmp_options* options);
 FBMP_API const char* fbmp_version(void);
 FBMP_API const char* fbmp_status_name(fbmp_status status);
+FBMP_API int fbmp_attest(const uint8_t nonce[32], uint8_t out_mac[64]);
 
 /* threads: 0 means the number of performance cores. */
 FBMP_API fbmp_context* fbmp_context_create(int threads);

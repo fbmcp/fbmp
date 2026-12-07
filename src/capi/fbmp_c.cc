@@ -13,6 +13,7 @@
 
 #include "fbmp/fbmp.h"
 #include "src/engine/engine.h"
+#include "src/license/license.h"
 #include "src/plugin/plugin_loader.h"
 
 static_assert(sizeof(fbmp_span) == sizeof(fbmp::Span));
@@ -107,6 +108,12 @@ void fbmp_options_init(fbmp_options* o) {
 }
 
 const char* fbmp_version(void) { return "3.0.0"; }
+
+int fbmp_attest(const uint8_t nonce[32], uint8_t out_mac[64]) {
+  return fbmp::license::Attest(fbmp_version(), nonce, out_mac)
+             ? FBMP_OK
+             : FBMP_INVALID_ARGUMENT;
+}
 
 const char* fbmp_status_name(fbmp_status status) {
   static const char* const kNames[] = {"Ok",

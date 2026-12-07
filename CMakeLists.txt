@@ -100,6 +100,10 @@ target_compile_definitions(fbmp_objects PRIVATE
   FBMP_BUILDING_LIBRARY SIMDJSON_EXCEPTIONS=0
   FBMP_BUILD_EPOCH=${FBMP_BUILD_EPOCH})
 fbmp_set_library_flags(fbmp_objects)
+set_source_files_properties(
+  src/license/license.cc
+  src/license/ed25519_verify.cc
+  PROPERTIES COMPILE_OPTIONS "${FBMP_OBFUSCATE_FLAGS}")
 fbmp_use_pcre2(fbmp_objects PRIVATE)
 
 find_package(Threads REQUIRED)

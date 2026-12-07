@@ -76,8 +76,33 @@ function(fbmp_set_library_flags target)
   fbmp_set_ipo(${target})
 endfunction()
 
+if(NOT MSVC AND NOT APPLE)
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag("-fno-semantic-interposition" FBMP_HAS_NO_SEMANTIC_INTERPOSITION)
+endif()
+
+set(FBMP_OBFUSCATE_FLAGS "")
+if(MSVC)
+  list(APPEND FBMP_OBFUSCATE_FLAGS /Oi /Ob1)
+else()
+  list(APPEND FBMP_OBFUSCATE_FLAGS -O3 -fomit-frame-pointer -ffunction-sections -fdata-sections)
+  if(FBMP_HAS_NO_SEMANTIC_INTERPOSITION)
+    list(APPEND FBMP_OBFUSCATE_FLAGS -fno-semantic-interposition)
+  endif()
+endif()
+
 function(fbmp_set_link_flags target)
   fbmp_set_ipo(${target})
+  if(MSVC)
+    target_link_options(${target} PRIVATE
+      $<$<CONFIG:Release>:/DEBUG:NONE /OPT:REF /OPT:ICF>)
+  elseif(APPLE)
+    target_link_options(${target} PRIVATE
+      $<$<CONFIG:Release>:-Wl,-x -Wl,-S -Wl,-dead_strip>)
+  else()
+    target_link_options(${target} PRIVATE
+      $<$<CONFIG:Release>:-Wl,-s -Wl,--gc-sections>)
+  endif()
 endfunction()
 
 function(fbmp_set_ipo target)
