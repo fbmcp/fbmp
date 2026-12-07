@@ -23,7 +23,6 @@ env:
   # Real licenses for the tests that need a usable one (fbmcp-l issues them; see
   # docs/features/licensing.md). No build trusts fbmcp-l's test keys.
   FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
-  FBME_LICENSE: ${{ secrets.FBME_LICENSE }}
 
 jobs:
   style:
@@ -137,7 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parsers, search]
+        target: [parsers, search, explain]
     env:
       SECONDS_PER_TARGET: 60
       CC: clang-18

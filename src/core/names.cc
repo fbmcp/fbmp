@@ -7,7 +7,7 @@
 
 namespace fbmp {
 
-std::string_view Version() { return "2.0.0"; }
+std::string_view Version() { return "3.0.0"; }
 
 std::string_view StatusCodeName(StatusCode code) {
   switch (code) {
