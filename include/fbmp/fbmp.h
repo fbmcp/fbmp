@@ -17,10 +17,9 @@
 //   }
 //
 // Inputs cover plain files and folders, bytes in memory, byte ranges inside
-// an archive (as fbme reports them in Locations mode), deflate-compressed
-// ranges, data that a caller-given Decoder produces, and Streams that are
-// fed piece by piece (fbme's chunked callbacks). fbmp does not depend on
-// fbme: the inputs only take paths, offsets and bytes.
+// an archive, deflate-compressed ranges, data that a caller-given Decoder
+// produces, and Streams that are fed piece by piece. The inputs only take
+// paths, offsets and bytes.
 
 #ifndef FBMP_INCLUDE_FBMP_FBMP_H_
 #define FBMP_INCLUDE_FBMP_FBMP_H_
@@ -70,7 +69,7 @@ enum class Codec : uint8_t {
 // worker thread.
 using Decoder = std::function<Status(std::span<uint8_t> out)>;
 
-// Which files of a folder are wanted (same rules as fbme's Match).
+// Which files of a folder are wanted.
 struct PathMatch {
   // Name ends in one of these (".log" or "log"). Empty: any extension.
   std::vector<std::string> extensions;
@@ -157,13 +156,13 @@ class FBMP_API Input {
 // Options
 // ---------------------------------------------------------------------------
 
-// What a callback wants next. Maps 1:1 onto fbme::CallbackAction.
+// What a callback wants next.
 enum class Action : uint8_t {
   kContinue,
-  kSkipRestOfInput,  // fbme: kSkipRestOfFile.
-  kStopGroup,        // fbme: kStopArchive. For fbmp the same as kStopAll
-                     // within one Parse() call of one archive's files.
-  kStopAll,          // fbme: kStopAll.
+  kSkipRestOfInput,  // Skip the rest of this input.
+  kStopGroup,        // Stop this group of inputs. For fbmp the same as
+                     // kStopAll within one Parse() call.
+  kStopAll,          // Stop everything.
 };
 
 // Called with each batch of matching records, in input order. Calls come
@@ -485,8 +484,8 @@ class FBMP_API Session {
 
 // One input fed piece by piece, on one thread at a time. Pieces must come
 // in order. Records are parsed as soon as they are complete. They are only
-// final once the last piece was fed: fbme checks a file's CRC at the end,
-// so a caller that learns the file was bad calls Abort() to drop them.
+// final once the last piece was fed: a caller that learns at the end that
+// the data was bad (for example a failed checksum) calls Abort() to drop them.
 class FBMP_API Stream {
  public:
   Stream(Stream&&) noexcept;

@@ -6,7 +6,7 @@
 
 ```sh
 cmake --preset release && cmake --build --preset release
-export FBMP_LICENSE="$(cat ../fbmcp-l/fbmp/issued/fbmcp-ci.lic)"   # a real fbmp license
+export FBMP_LICENSE="$(cat /path/to/fbmp.lic)"   # a real fbmp license
 build/release/bench/fbmp_bench 128            # [size_mb] [data_dir]
 ```
 

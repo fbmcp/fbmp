@@ -6,7 +6,7 @@
 #
 # Every libdeflate symbol is renamed to fbmp_libdeflate_* (see
 # cmake/libdeflate_prefix.h), so fbmp links next to another copy of
-# libdeflate, such as the one inside fbme, without duplicate symbols.
+# libdeflate in the same program without duplicate symbols.
 
 set(FBMP_LIBDEFLATE_DIR ${PROJECT_SOURCE_DIR}/third_party/libdeflate)
 set(FBMP_LIBDEFLATE_PREFIX ${PROJECT_SOURCE_DIR}/cmake/libdeflate_prefix.h)

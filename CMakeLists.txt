@@ -12,13 +12,9 @@ option(FBMP_BUILD_BENCH "Build the benchmark harness" ${PROJECT_IS_TOP_LEVEL})
 option(FBMP_BUILD_SHARED "Also build the shared library" ON)
 option(FBMP_LTO "Enable link-time optimisation in release builds" ON)
 option(FBMP_BUILD_FUZZERS "Build the libFuzzer targets (clang only)" OFF)
-option(FBMP_BUILD_FBME_BRIDGE
-  "Build the fbme bridge examples and test when fbme is found" ON)
 string(TIMESTAMP FBMP_BUILD_EPOCH_DEFAULT "%s" UTC)
 set(FBMP_BUILD_EPOCH "${FBMP_BUILD_EPOCH_DEFAULT}" CACHE STRING
   "UTC build epoch seconds for license clock-skew floor")
-set(FBMP_FBME_DIR "${PROJECT_SOURCE_DIR}/../fbme" CACHE PATH
-  "fbme source tree for the bridge examples (optional)")
 set(FBMP_EXTRA_PARSERS "" CACHE STRING
   "Folders of parsers to compile into the library (each has a parser.cmake)")
 
@@ -204,21 +200,6 @@ if(FBMP_BUILD_FUZZERS)
   add_subdirectory(fuzz)
 endif()
 
-# ---------------------------------------------------------------------------
-# fbme bridge (optional): examples that feed fbme's outputs into fbmp.
-# ---------------------------------------------------------------------------
-set(FBMP_HAVE_FBME OFF)
-if(FBMP_BUILD_FBME_BRIDGE AND EXISTS "${FBMP_FBME_DIR}/CMakeLists.txt"
-   AND NOT FBMP_BUILD_FUZZERS AND FBMP_PGO STREQUAL "")
-  set(FBME_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(FBME_BUILD_BENCH OFF CACHE BOOL "" FORCE)
-  set(FBME_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-  add_subdirectory(${FBMP_FBME_DIR} ${PROJECT_BINARY_DIR}/fbme EXCLUDE_FROM_ALL)
-  set(FBMP_HAVE_FBME ON)
-  message(STATUS "fbmp: building the fbme bridge with ${FBMP_FBME_DIR}")
-  add_subdirectory(examples)
-endif()
-
-# Formatting and lint (Google style). The shared targets format,
-# format-check and lint also run fbme's checks when fbme is in the build.
+# Formatting and lint (Google style): fbmp-format, fbmp-format-check, fbmp-lint, and the shared names
+# format, format-check and lint.
 include(cmake/StyleTargets.cmake)

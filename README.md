@@ -32,7 +32,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-You need CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). GoogleTest is downloaded at configure time, for tests only. PCRE2 is optional, for regex filters (`brew install pcre2`). When `../fbme` exists, the fbme bridge examples and tests are built too.
+You need CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). GoogleTest is downloaded at configure time, for tests only. PCRE2 is optional, for regex filters (`brew install pcre2`).
 Other presets: `debug`, `asan`, `tsan`, `fuzz`, `pgo-gen` / `pgo-use`.
 
 Parsing needs a license token (`FBMP_LICENSE`, `FBMP_LICENSE_FILE` or `fbmp.lic`); the tests set a test token themselves. See [docs/features/licensing.md](docs/features/licensing.md).

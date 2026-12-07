@@ -21,7 +21,7 @@ A `Parser` only turns a block of bytes into records.
 | `src/capi/` | The C API, a thin layer over the C++ API. |
 | `parsers/contrib/` | Parsers compiled into the library with `FBMP_EXTRA_PARSERS` (example: `example_kv`). |
 | `third_party/` | simdjson (JSONL) and libdeflate (deflate, CRC-32), vendored. |
-| `examples/` | The fbme bridge (`fbme_bridge.h`), a parser plugin (`plugin_colon/`), a parser written in C# (`csharp/`). |
+| `examples/` | A parser plugin (`plugin_colon/`), a parser written in C# (`csharp/`). |
 | `tests/`, `bench/`, `fuzz/` | GoogleTest tests, the benchmark, libFuzzer targets. |
 
 ## How the parts connect
@@ -62,7 +62,6 @@ The engine sees only `Parser`. A built-in parser, a parser from a plugin file, a
 | `FBMP_LTO` | `ON` | Link-time optimisation in release builds. |
 | `FBMP_PGO` | empty | `generate` or `use` for profile-guided builds (`cmake/Pgo.cmake`). |
 | `FBMP_SANITIZE` | empty | `address` or `thread`. |
-| `FBMP_BUILD_FBME_BRIDGE` | `ON` | Builds the fbme bridge examples when `../fbme` exists. |
 
 ## Related pages
 

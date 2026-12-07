@@ -39,7 +39,6 @@ flowchart LR
   - a deflate file in Locations mode → `fbmp_session_parse_compressed` (fbmp decodes it and checks the CRC);
   - a file fbme decodes in pieces (MSZIP, LZX, nested archives) → one `fbmp_stream` per file, fed with `fbmp_stream_feed`; fbmp's action goes back to fbme as its callback action;
   - a file written to a folder → `fbmp_session_parse_files`.
-  The same mapping exists in C++ in this repository as an example: `examples/fbme_bridge.h`.
 - **fbmp → fbmdr.** fbmcp-w reads the records from fbmp's results, writes each as one NDJSON line, and feeds the lines to fbmdr.
 - **AI access.** fbmcp-query, the MCP server in fbmcp-ai, only reads fbmcp-c's operator API. It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
 - **HTTP.** Only fbmcp-w, fbmdr's `http` reporter, daph and fbmcp-query make network calls. fbmp makes none.

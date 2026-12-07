@@ -3,8 +3,8 @@
 # Style targets for fbmp's own files (vendored code is excluded):
 #   fbmp-format, fbmp-format-check, fbmp-lint
 # and the shared names format, format-check and lint, which run them. When
-# another project in the build (fbme) already defines a shared name, fbmp's
-# target is added to it, so one command checks both projects.
+# another project in the build already defines a shared name, fbmp's target
+# is added to it, so one command checks both projects.
 
 find_program(FBMP_CLANG_FORMAT NAMES clang-format
   HINTS /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin)

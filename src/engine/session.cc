@@ -50,10 +50,9 @@ void WarmLibdeflate() {
 
 }  // namespace
 
-// Default memory budget: 25% of RAM, at most this; the fallback when RAM
-// can't be read. The same rule as fbme.
+// Default memory budget: kDefaultBudgetPercent of RAM, at most
+// kMaxDefaultBudget; kFallbackBudget when RAM can't be read.
 constexpr uint64_t kMaxDefaultBudget = uint64_t{16} << 30;
-// The same default share as fbme, which feeds fbmp in the same process.
 constexpr int kDefaultBudgetPercent = 75;
 constexpr uint64_t kFallbackBudget = uint64_t{1} << 30;
 // A window holds half the budget in inputs; the rest is for batches, slices

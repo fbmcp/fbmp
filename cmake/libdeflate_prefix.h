@@ -1,7 +1,7 @@
 // Author: Ioannis Brant-Ioannidis
 
 // Renames libdeflate's external symbols to fbmp_libdeflate_*, so fbmp's copy
-// never clashes with another copy in the same program (fbme has one).
+// never clashes with another copy in the same program.
 // Force-included into the libdeflate sources and included before
 // libdeflate.h by fbmp code.
 
