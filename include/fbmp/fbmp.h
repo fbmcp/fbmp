@@ -42,7 +42,7 @@
 
 namespace fbmp {
 
-inline constexpr int kVersionMajor = 3;
+inline constexpr int kVersionMajor = 4;
 inline constexpr int kVersionMinor = 0;
 inline constexpr int kVersionPatch = 0;
 

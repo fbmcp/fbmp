@@ -189,7 +189,7 @@ typedef struct fbmp_registrar fbmp_registrar;
 typedef struct fbmp_host_api {
   uint32_t struct_size;
   uint32_t abi_version;     /* FBMP_PLUGIN_ABI_VERSION of the host. */
-  const char* fbmp_version; /* "3.0.0". */
+  const char* fbmp_version; /* "4.0.0". */
 
   /* Adds a parser type under `name`. FBMP_INVALID_ARGUMENT if the name is
    * taken or the vtable lacks a required function. */

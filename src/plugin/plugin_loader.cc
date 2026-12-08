@@ -93,7 +93,7 @@ int HostParseUint64(const char* text, size_t size, uint64_t* out,
 }
 
 const fbmp_host_api kHostApi = {
-    sizeof(fbmp_host_api), FBMP_PLUGIN_ABI_VERSION, "3.0.0",
+    sizeof(fbmp_host_api), FBMP_PLUGIN_ABI_VERSION, "4.0.0",
     &RegisterParser,       &HostParseTime,          &HostParseUint64,
 };
 
