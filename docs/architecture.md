@@ -118,6 +118,7 @@ sequenceDiagram
 | `FBMP_LTO` | `ON` | Link-time optimisation in release builds. |
 | `FBMP_PGO` | empty | `generate` or `use` for profile-guided builds (`cmake/Pgo.cmake`). |
 | `FBMP_SANITIZE` | empty | `address` or `thread`. |
+| `FBMP_HARDEN` | `ON` | Exploit mitigations: stack protector, `_FORTIFY_SOURCE`, stack clash probes, full RELRO on Linux, Control Flow Guard on Windows (`cmake/FbmpHardening.cmake`). Off in sanitizer and fuzzer builds. |
 
 ## Related pages
 

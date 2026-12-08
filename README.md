@@ -35,7 +35,7 @@ Other presets: `debug`, `asan`, `tsan`, `fuzz`, `pgo-gen` / `pgo-use`.
 
 Parsing needs a license token (`FBMP_LICENSE`, `FBMP_LICENSE_FILE` or `fbmp.lic`); the tests set a test token themselves. See [docs/features/licensing.md](docs/features/licensing.md).
 
-macOS ARM64 is the tested platform. The Windows code paths (file mapping, AVX2 kernels) have a CI job but have not been verified.
+macOS ARM64, Linux and Windows x64 are built and tested in CI.
 
 ## Documentation
 

@@ -30,6 +30,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 include(cmake/FbmpFlags.cmake)
+include(cmake/FbmpHardening.cmake)
 include(cmake/Pgo.cmake)
 include(cmake/Libdeflate.cmake)
 include(cmake/Simdjson.cmake)
