@@ -25,7 +25,7 @@ struct Step {
   enum class Kind : uint8_t { kLiteral, kSpace, kTime, kField };
   Kind kind = Kind::kLiteral;
   std::string literal;                  // kLiteral.
-  TimeFormat time = TimeFormat::kAuto;  // kTime.
+  TimeReader time;                      // kTime.
   std::string attr;                     // kField: the attribute key.
   bool skip = false;                    // kField: %{_}, not kept.
   // How a kField ends: at the next literal, at a space, or at line end.
@@ -53,7 +53,7 @@ class PatternParser final : public LineParser<PatternParser> {
     const Step& s = steps_[0];
     if (s.kind == Step::Kind::kTime) {
       ParsedTime t;
-      return ParseTime(line, s.time, 2000, &t);
+      return s.time.Read(line, 2000, &t);
     }
     if (s.kind == Step::Kind::kLiteral) {
       if (line.size() < s.literal.size() ||
@@ -62,8 +62,7 @@ class PatternParser final : public LineParser<PatternParser> {
       }
       if (steps_.size() > 1 && steps_[1].kind == Step::Kind::kTime) {
         ParsedTime t;
-        return ParseTime(line.substr(s.literal.size()), steps_[1].time, 2000,
-                         &t);
+        return steps_[1].time.Read(line.substr(s.literal.size()), 2000, &t);
       }
       if (steps_.size() == 1) return true;
     }
@@ -122,8 +121,8 @@ class PatternParser final : public LineParser<PatternParser> {
           break;
         case Step::Kind::kTime: {
           ParsedTime t;
-          if (!ParseTime(std::string_view(p, static_cast<size_t>(end - p)),
-                         s.time, year == 0 ? 1970 : year, &t)) {
+          if (!s.time.Read(std::string_view(p, static_cast<size_t>(end - p)),
+                           year == 0 ? 1970 : year, &t)) {
             return false;
           }
           if (sink != nullptr && sink->wants_time()) {
@@ -166,29 +165,6 @@ class PatternParser final : public LineParser<PatternParser> {
   bool multiline_ = true;
 };
 
-bool TimeFormatFromName(std::string_view n, TimeFormat* out) {
-  if (n.empty() || n == "auto") {
-    *out = TimeFormat::kAuto;
-  } else if (n == "iso8601" || n == "rfc3339") {
-    *out = TimeFormat::kIso8601;
-  } else if (n == "rfc3164" || n == "syslog") {
-    *out = TimeFormat::kRfc3164;
-  } else if (n == "clf") {
-    *out = TimeFormat::kClf;
-  } else if (n == "epoch") {
-    *out = TimeFormat::kEpochSeconds;
-  } else if (n == "epoch_ms") {
-    *out = TimeFormat::kEpochMillis;
-  } else if (n == "epoch_us") {
-    *out = TimeFormat::kEpochMicros;
-  } else if (n == "epoch_ns") {
-    *out = TimeFormat::kEpochNanos;
-  } else {
-    return false;
-  }
-  return true;
-}
-
 Result<std::unique_ptr<Parser>> PatternParser::Create(const PatternOptions& o) {
   auto parser = std::make_unique<PatternParser>();
   parser->multiline_ = o.multiline;
@@ -224,9 +200,9 @@ Result<std::unique_ptr<Parser>> PatternParser::Create(const PatternOptions& o) {
       if (internal::IsTimeName(body)) {
         // Without a type: the self-delimiting auto parse.
         s.kind = Step::Kind::kTime;
-        if (!TimeFormatFromName(type, &s.time)) {
-          return Status(StatusCode::kInvalidArgument);
-        }
+        Result<TimeReader> time = TimeReader::Make(o.time, type);
+        if (!time.ok()) return time.status();
+        s.time = std::move(*time);
       } else {
         s.kind = Step::Kind::kField;
         if (body == "_") {
@@ -292,6 +268,7 @@ Result<std::unique_ptr<Parser>> CreatePatternParser(const ParserConfig& c) {
   PatternOptions o;
   o.pattern = std::string(ConfigValue(c, "pattern"));
   o.multiline = ConfigBool(c, "multiline", true);
+  if (Status st = ApplyTimeConfig(c, &o.time); !st.ok()) return st;
   return MakePatternParser(o);
 }
 

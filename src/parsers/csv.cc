@@ -116,6 +116,9 @@ class CsvParser final : public Parser {
   explicit CsvParser(const CsvOptions& o) : o_(o), keys_(o.keys) {}
 
   Status Init() {
+    Result<TimeReader> time = TimeReader::Make(o_.keys.time);
+    if (!time.ok()) return time.status();
+    time_ = std::move(*time);
     for (const std::string& m : o_.columns) {
       const size_t eq = m.find('=');
       if (eq == std::string::npos || eq == 0 || eq + 1 == m.size()) {
@@ -344,7 +347,7 @@ class CsvParser final : public Parser {
     const std::string_view value = owned ? std::string_view(unq) : v;
     if (slot == Slot::kTime) {
       ParsedTime t;
-      if (ParseTime(value, o_.time_format, b.spec->default_year, &t)) {
+      if (time_.Read(value, b.spec->default_year, &t)) {
         sink.SetTime(t.ns, t.flags);
       }
       return;
@@ -359,6 +362,7 @@ class CsvParser final : public Parser {
 
   CsvOptions o_;
   internal::KeyMap keys_;
+  TimeReader time_;
   std::vector<Mapping> mappings_;
   bool has_time_mapping_ = false;
 };
@@ -393,7 +397,7 @@ Result<std::unique_ptr<Parser>> CreateCsvParser(const ParserConfig& c) {
   o.header = ConfigBool(c, "header", true);
   o.quoted_newlines = ConfigBool(c, "quoted_newlines", false);
   o.columns = SplitList(ConfigValue(c, "columns"));
-  ApplyKeyConfig(c, &o.keys);
+  if (Status st = ApplyKeyConfig(c, &o.keys); !st.ok()) return st;
   return MakeCsvParser(o);
 }
 

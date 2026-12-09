@@ -44,6 +44,8 @@ set(FBMP_SOURCES
   src/core/encoding.cc
   src/core/names.cc
   src/core/text_util.cc
+  src/core/time_reader.cc
+  src/core/time_zone.cc
   src/engine/filter.cc
   src/engine/filter_compile.cc
   src/engine/regex.cc

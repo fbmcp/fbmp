@@ -27,7 +27,8 @@ add_executable(fbmp_tests
   stream_test.cc
   tags_test.cc
   explain_test.cc
-  text_util_test.cc)
+  text_util_test.cc
+  time_reader_test.cc)
 target_link_libraries(fbmp_tests PRIVATE fbmp fbmp_libdeflate_compress
   GTest::gtest_main)
 target_include_directories(fbmp_tests PRIVATE ${FBMP_LIBDEFLATE_DIR})

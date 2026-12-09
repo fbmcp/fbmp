@@ -18,9 +18,10 @@ A template of literals and fields, for logs with a fixed layout.
 |---|---|
 | `pattern` | The template. Required. |
 | `multiline` | `true` (default): a line that does not match the template continues the record before it (stack traces). |
+| `time_format`, `date_order`, `time_zone` | How `%{ts}` reads its time ([Timestamps](#timestamps)). |
 
 Template rules:
-- `%{ts}` (also `%{time}`, `%{timestamp}`) is the timestamp. An optional type follows a colon: `iso8601`, `rfc3164` (or `syslog`), `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`, `auto` (the default).
+- `%{ts}` (also `%{time}`, `%{timestamp}`) is the timestamp. An optional type follows a colon: `iso8601`, `rfc3164` (or `syslog`), `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`, `auto`, or a layout such as `%{ts:%d/%m/%Y %H:%M}`. Without a type it uses `time_format` (`auto` by default).
 - `%{_}` is read and dropped. Any other name becomes an attribute with that key, in template order.
 - A field ends at the literal after it. The last field takes the rest of the record, continuation lines included.
 - A space in the template matches one or more spaces or tabs.
@@ -41,6 +42,7 @@ One JSON object per line, read with simdjson On-Demand.
 | Setting | Meaning |
 |---|---|
 | `time_keys` | Comma list of keys that hold the time. Default `time,ts,timestamp,@timestamp,@t,t`. The first one that parses as a time fills the timestamp. |
+| `time_format`, `date_order`, `time_zone` | How a string time is read ([Timestamps](#timestamps)). A JSON number is always an epoch. |
 
 Attributes: every top-level key except the time key, with its key as written.
 String values are unquoted and unescaped. Numbers, booleans, `null`, objects and arrays keep their JSON text.
@@ -71,7 +73,7 @@ record = pri=34, hostname=host1, app_name=sshd, procid=4242, msgid=ID47, sd_id=a
 
 | Setting | Meaning |
 |---|---|
-| `time_keys` | As for `jsonl`. |
+| `time_keys`, `time_format`, `date_order`, `time_zone` | As for `jsonl`. |
 
 Attributes: every key except the time key, as written. Quoted values are unquoted and unescaped.
 
@@ -92,6 +94,7 @@ Delimited records (CSV, TSV, ...).
 | `columns` | Explicit mapping, comma list of `name=column`, where column is a header name or a 0-based index: `ts=0,owner=2,text=FreeText`. `ts` (or `time`, `timestamp`) makes the column the timestamp. |
 | `quoted_newlines` | `true`: newlines may be inside quoted fields. The input is then parsed on one thread (it cannot be cut into slices). |
 | `time_keys` | Header names that are the timestamp when `columns` is not given. |
+| `time_format`, `date_order`, `time_zone` | How the time column is read ([Timestamps](#timestamps)). |
 
 Attributes: one per column, keyed by the header name, `c0`, `c1`, ... without a header, or the name given in `columns`.
 
@@ -100,6 +103,35 @@ header = time,level,message
 line   = 2024-05-01T12:00:00Z,ERROR,"disk full, retrying"
 record = ts 2024-05-01T12:00:00Z, level=ERROR, message=disk full, retrying
 ```
+
+## Timestamps
+
+`pattern`, `jsonl`, `logfmt` and `csv` read their time through a `TimeReader` (`include/fbmp/time_reader.h`, `src/core/time_reader.cc`). Three settings shape it:
+
+| Setting | Meaning |
+|---|---|
+| `time_format` | `auto` (default), a fixed format (`iso8601`, `rfc3339`, `rfc3164`, `syslog`, `clf`, `epoch`, `epoch_ms`, `epoch_us`, `epoch_ns`), or a layout with `%` (`%d/%m/%Y %H:%M`). |
+| `date_order` | `auto` (default), `dmy`, `mdy` or `ymd`: which number is the day in dates like `3/07/2023`. |
+| `time_zone` | The zone of times that carry none: `UTC` (default), a fixed offset (`+10:00`, `-0330`, `UTC+2`), or an IANA name (`Europe/Lisbon`). |
+
+**`auto`** tries the fast fixed formats first (ISO 8601, RFC 3164, CLF), then any common written date (`ParseAnyTime`), then an epoch number:
+
+| Written | Read as |
+|---|---|
+| `2023-07-03`, `2023/7/3 10:53`, `2023-07-03T10:53Z` | year first |
+| `13/07/2023 10:53`, `07/13/2023 4:05 PM`, `31.12.99` | day or month first, decided by the number above 12 |
+| `3/07/2023 10:53` | refused with `date_order: auto` (day or month first?); set `date_order` |
+| `03-Jul-2023 10:53:00`, `3 July 2023`, `3rd Sept, 2023` | day, month name |
+| `Jul 3, 2023 10:53:00 +02:00`, `Mon, 03 Jul 2023 10:53:00 GMT` | month name, day; weekday skipped |
+| `Jul 3 10:53` | the session's `default_year`, with `kTimeYearInferred` |
+
+Month and weekday names are English, full or three letters. A two-digit year is 2000-2069 or 1970-1999. Times may have seconds, a fraction, `AM`/`PM` (`a.m.`/`p.m.`), and a zone (`Z`, `+02:00`, `UTC`, `GMT+2`). A number followed by `-`, `/` or `:` that is not a valid date is not taken for an epoch.
+
+**Layouts** use strftime letters: `%Y %y %m %d %e %H %I %p %M %S %f %b %B %h %a %A %z %Z %s %F %T %D %%`. Numbers may be one digit short (`3/7/2023` matches `%d/%m/%Y`). A space matches one or more spaces or tabs.
+
+**Zones.** A time that carries no zone is moved from `time_zone` to UTC, and gets `kTimeHasZone`. Times with their own zone and epochs are left alone. IANA names are read from the tz database files (`$TZDIR`, `/usr/share/zoneinfo`, `/usr/lib/zoneinfo`, `/usr/share/lib/zoneinfo`), including the POSIX rule at the end of each file for dates past its last listed change (`src/core/time_zone.cc`). In the hour skipped by the change to summer time, and in the hour that happens twice at the change back, the earlier offset is used. Windows has no tz database: set `TZDIR` to a copy, or use a fixed offset. An unknown zone, date order or layout makes the parser fail to build (`InvalidArgument` or `NotFound`).
+
+A value that still does not parse leaves the record without a timestamp. The record itself is kept.
 
 ## Session options that change parsing
 

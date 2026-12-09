@@ -41,10 +41,26 @@ std::vector<std::string> SplitList(std::string_view text, char sep) {
   return out;
 }
 
-void ApplyKeyConfig(const ParserConfig& config, JsonlOptions* k) {
+Status ApplyKeyConfig(const ParserConfig& config, JsonlOptions* k) {
   for (const auto& [key, value] : config) {
     if (key == "time_keys") k->time_keys = SplitList(value);
   }
+  return ApplyTimeConfig(config, &k->time);
+}
+
+Status ApplyTimeConfig(const ParserConfig& config, TimeOptions* t) {
+  for (const auto& [key, value] : config) {
+    if (key == "time_format") {
+      t->format = value;
+    } else if (key == "date_order") {
+      if (!DateOrderFromName(value, &t->order)) {
+        return Status(StatusCode::kInvalidArgument);
+      }
+    } else if (key == "time_zone") {
+      t->zone = value;
+    }
+  }
+  return Status::Ok();
 }
 
 }  // namespace fbmp::internal

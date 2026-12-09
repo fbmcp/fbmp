@@ -34,13 +34,13 @@ flowchart LR
 
 | Path | Responsibility |
 |---|---|
-| `include/fbmp/` | The public API. `fbmp.h`: Context, Session, Input, Stream, Results, licensing. `record.h`: the record and its batches. `filter.h`: filters. `parser.h`: the parser contract and the registry. `parsers.h`: the built-in parsers. `lines.h`: SIMD line framing for parser authors. `text_util.h`: time and number parsing. `plugin.h`, `plugin_sdk.h`: the plugin C ABI and its C++ SDK. `fbmp_c.h`, `types_c.h`: the C API. |
+| `include/fbmp/` | The public API. `fbmp.h`: Context, Session, Input, Stream, Results, licensing. `record.h`: the record and its batches. `filter.h`: filters. `parser.h`: the parser contract and the registry. `parsers.h`: the built-in parsers. `lines.h`: SIMD line framing for parser authors. `text_util.h`: time and number parsing. `time_reader.h`: written dates, layouts and time zones. `plugin.h`, `plugin_sdk.h`: the plugin C ABI and its C++ SDK. `fbmp_c.h`, `types_c.h`: the C API. |
 | `src/engine/` | The engine. `session.cc`: Context, Session, the parallel parse. `sink.cc`: building record batches. `stream.cc`: streams. `filter_compile.cc`: compiling filters and finding prefilter literals. `regex.cc`: PCRE2. `engine.h`: internal types shared by all of these. |
 | `src/input/` | `loader.cc` turns an `Input` into bytes in memory: memory map, read, gather, deflate, or the caller's decoder. `glob.cc` matches file names for `Input::Folder`. |
 | `src/parsers/` | The six built-in parsers, their list (`builtin_list.cc`), the registry (`registry.cc`), and the time-key lookup table (`keymap.cc`). |
 | `src/plugin/` | `c_parser.cc` wraps a C function table as a `Parser`. `plugin_loader.cc` loads plugin files. |
 | `src/simd/` | SIMD kernels (byte count, literal search) with a scalar, a NEON and an AVX2 version, chosen once per process (`simd_dispatch.cc`). |
-| `src/core/` | Time and number parsing (`text_util.cc`), UTF-16 to UTF-8 (`encoding.cc`), status names. |
+| `src/core/` | Time and number parsing (`text_util.cc`), written dates and layouts (`time_reader.cc`), time zones from TZif files (`time_zone.cc`), UTF-16 to UTF-8 (`encoding.cc`), status names. |
 | `src/platform/` | OS code: files and memory maps, shared libraries, CPU and RAM detection, the thread pool and the CPU governor. POSIX and Windows versions. |
 | `src/license/` | Finds and verifies the license token (Ed25519, no external crypto library). |
 | `src/capi/` | The C API, a thin layer over the C++ API. |

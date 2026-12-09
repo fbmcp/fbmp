@@ -340,6 +340,32 @@ TEST(CsvParserTest, RenameByHeaderAndUnnamedColumns) {
   EXPECT_FALSE(MakeCsvParser(bad).ok());
 }
 
+TEST(CsvParserTest, WrittenDatesOrderAndZone) {
+  const std::string csv =
+      "Date/Time,what\n3/07/2023 10:53,a\n13/07/2023 9:00,b\n";
+  // Day or month first is not guessed for "3/07/2023": no time.
+  Results guess = RunSpec(csv, Named("csv", {{"columns", "ts=Date/Time"}}));
+  ASSERT_EQ(guess.size(), 2u);
+  EXPECT_FALSE(guess.at(0).has_time());
+  EXPECT_TRUE(guess.at(1).has_time());
+  Results r = RunSpec(csv, Named("csv", {{"columns", "ts=Date/Time"},
+                                         {"date_order", "dmy"},
+                                         {"time_zone", "+01:00"}}));
+  ASSERT_EQ(r.size(), 2u);
+  // 2023-07-03 09:53 UTC.
+  EXPECT_EQ(r.at(0).timestamp_ns(), int64_t{1688377980} * kSec);
+  Results l = RunSpec(csv, Named("csv", {{"columns", "ts=Date/Time"},
+                                         {"time_format", "%d/%m/%Y %H:%M"}}));
+  ASSERT_EQ(l.size(), 2u);
+  EXPECT_EQ(l.at(0).timestamp_ns(), int64_t{1688381580} * kSec);
+  CsvOptions bad;
+  bad.keys.time.zone = "Nowhere/Never";
+  EXPECT_FALSE(MakeCsvParser(bad).ok());
+  bad.keys.time.zone.clear();
+  bad.keys.time.format = "%Q";
+  EXPECT_FALSE(MakeCsvParser(bad).ok());
+}
+
 TEST(CsvParserTest, LongRecordsCrossBlocks) {
   std::string csv = "msg,level\n";
   std::string expected;

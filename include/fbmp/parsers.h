@@ -16,6 +16,7 @@
 #include "fbmp/parser.h"
 #include "fbmp/status.h"
 #include "fbmp/text_util.h"
+#include "fbmp/time_reader.h"
 
 namespace fbmp {
 
@@ -31,7 +32,9 @@ FBMP_API std::unique_ptr<Parser> MakeLinesParser();
 // "pattern": a template of literals and fields, for example
 //   "%{ts:iso8601} [%{level}] %{thread} %{logger}: %{msg}"
 // %{ts} (alias time, timestamp) is the timestamp, with an optional type:
-// iso8601, rfc3164, clf, epoch, epoch_ms, epoch_us, epoch_ns, auto.
+// iso8601, rfc3164, clf, epoch, epoch_ms, epoch_us, epoch_ns, auto, or a
+// layout ("%{ts:%d/%m/%Y %H:%M}", see TimeLayout). Without a type it uses
+// `time` (auto by default).
 // %{_} is skipped. Any other name is an attribute with that key. A field
 // runs until the literal after it; the last field takes the rest of the
 // record (including continuation lines when `multiline` is true). A space
@@ -42,16 +45,22 @@ struct PatternOptions {
   // A line that does not match the template continues the record before
   // it (stack traces). Key "multiline" ("true"/"false").
   bool multiline = true;
+  // How %{ts} reads: keys "time_format", "date_order", "time_zone".
+  TimeOptions time;
 };
 FBMP_API Result<std::unique_ptr<Parser>> MakePatternParser(
     const PatternOptions& options);
 
 // Settings shared by "jsonl", "logfmt" and "csv": which keys hold the
-// timestamp. The first of them that parses as a time fills it.
+// timestamp, and how it is written. The first of them that parses as a
+// time fills it.
 struct JsonlOptions {
   // Key "time_keys" as a comma list.
   std::vector<std::string> time_keys = {"time",       "ts", "timestamp",
                                         "@timestamp", "@t", "t"};
+  // Keys "time_format", "date_order", "time_zone". JSON numbers are always
+  // epochs.
+  TimeOptions time;
 };
 
 // "jsonl": one JSON object per line (simdjson On-Demand).
@@ -96,8 +105,9 @@ struct CsvOptions {
   // Allow newlines inside quoted fields. The input is then parsed on one
   // thread. Key "quoted_newlines".
   bool quoted_newlines = false;
-  TimeFormat time_format = TimeFormat::kAuto;
-  JsonlOptions keys;  // Header names that are the timestamp (no mapping).
+  // Header names that are the timestamp (no mapping), and how it is
+  // written.
+  JsonlOptions keys;
 };
 FBMP_API Result<std::unique_ptr<Parser>> MakeCsvParser(
     const CsvOptions& options = {});

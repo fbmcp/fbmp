@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "src/core/compiler.h"
+#include "src/core/time_internal.h"
 
 namespace fbmp {
 
@@ -391,6 +392,180 @@ bool ParseUint64(std::string_view text, uint64_t* out, size_t* consumed) {
 
 bool ParseTime(std::string_view text, TimeFormat format, int default_year,
                ParsedTime* out) {
+  return internal::ParseTimeOrdered(text, format, DateOrder::kAuto,
+                                    default_year, out);
+}
+
+namespace internal {
+
+size_t ParseFraction(const char* p, const char* end, int64_t* ns) {
+  return Fraction(p, end, ns);
+}
+
+size_t ParseZone(const char* p, const char* end, int* offset_sec) {
+  return Zone(p, end, offset_sec);
+}
+
+namespace {
+
+bool IsAlpha(char c) { return static_cast<unsigned char>((c | 0x20) - 'a') < 26; }
+bool IsBlank(char c) { return c == ' ' || c == '\t'; }
+
+// The letters at p, lower-cased into buf (at most 15), advancing p.
+std::string_view Word(const char*& p, const char* end, char (&buf)[16]) {
+  size_t n = 0;
+  while (p < end && IsAlpha(*p)) {
+    if (n < sizeof(buf)) buf[n++] = static_cast<char>(Lower(*p));
+    ++p;
+  }
+  return {buf, n};
+}
+
+// A name matches a full name, or its first three letters, or an extra.
+int MatchName(std::string_view w, const std::string_view* names, int count) {
+  if (w.size() < 3) return 0;
+  for (int i = 0; i < count; ++i) {
+    if (w == names[i] || (w.size() == 3 && names[i].substr(0, 3) == w)) {
+      return i + 1;
+    }
+  }
+  return 0;
+}
+
+constexpr std::string_view kMonths[] = {
+    "january", "february", "march",     "april",   "may",      "june",
+    "july",    "august",   "september", "october", "november", "december"};
+constexpr std::string_view kWeekdays[] = {"monday", "tuesday",  "wednesday",
+                                          "thursday", "friday", "saturday",
+                                          "sunday"};
+
+// Up to `max` digits at p; -1 if fewer than `min` or if more digits follow.
+int Digits(const char*& p, const char* end, int min, int max, int* count) {
+  int v = 0;
+  int n = 0;
+  const char* q = p;
+  while (q < end && n < max && IsDigit(*q)) {
+    v = v * 10 + (*q - '0');
+    ++q;
+    ++n;
+  }
+  if (n < min || (q < end && IsDigit(*q))) return -1;
+  p = q;
+  if (count != nullptr) *count = n;
+  return v;
+}
+
+// A year of 2 or 4 digits: 00-69 are 2000-2069, 70-99 are 1970-1999.
+int Year(const char*& p, const char* end) {
+  int n = 0;
+  const int v = Digits(p, end, 2, 4, &n);
+  if (v < 0 || n == 3) return -1;
+  if (n == 2) return v < 70 ? 2000 + v : 1900 + v;
+  return v;
+}
+
+// "st", "nd", "rd" or "th" after a day number.
+void SkipOrdinal(const char*& p, const char* end) {
+  if (end - p >= 2 && IsAlpha(p[0]) && IsAlpha(p[1]) &&
+      (p + 2 == end || !IsAlpha(p[2]))) {
+    const char a = static_cast<char>(Lower(p[0]));
+    const char b = static_cast<char>(Lower(p[1]));
+    if ((a == 's' && b == 't') || (a == 'n' && b == 'd') ||
+        (a == 'r' && b == 'd') || (a == 't' && b == 'h')) {
+      p += 2;
+    }
+  }
+}
+
+void SkipBlanks(const char*& p, const char* end) {
+  while (p < end && IsBlank(*p)) ++p;
+}
+
+// A year after a day and month name ("3 Jul 2023", "Jul 3, 2023"), unless
+// what follows is a time ("Jul 3 10:53"). -1: none; -2: invalid.
+int OptionalYear(const char*& p, const char* end) {
+  const char* q = p;
+  if (q < end && (*q == ',' || *q == '-' || *q == '/' || *q == '.')) ++q;
+  SkipBlanks(q, end);
+  if (q >= end || !IsDigit(*q)) return -1;
+  const char* r = q;
+  int n = 0;
+  if (Digits(r, end, 1, 4, &n) < 0) return -2;
+  if (r < end && *r == ':') return -1;  // A time, not a year.
+  const int y = Year(q, end);
+  if (y < 0) return -2;
+  p = q;
+  return y;
+}
+
+}  // namespace
+
+int ParseMonthName(const char*& p, const char* end) {
+  const char* q = p;
+  char buf[16];
+  const std::string_view w = Word(q, end, buf);
+  int m = MatchName(w, kMonths, 12);
+  if (m == 0 && w == "sept") m = 9;
+  if (m == 0) return 0;
+  if (q < end && *q == '.') ++q;
+  p = q;
+  return m;
+}
+
+bool SkipWeekdayName(const char*& p, const char* end) {
+  const char* q = p;
+  char buf[16];
+  const std::string_view w = Word(q, end, buf);
+  if (MatchName(w, kWeekdays, 7) == 0 && w != "tues" && w != "thur" &&
+      w != "thurs") {
+    return false;
+  }
+  if (q < end && *q == '.') ++q;
+  p = q;
+  return true;
+}
+
+int ParseMeridiem(const char*& p, const char* end) {
+  const char* q = p;
+  if (q >= end) return 0;
+  const char c = static_cast<char>(Lower(*q));
+  if (c != 'a' && c != 'p') return 0;
+  ++q;
+  if (q < end && *q == '.') ++q;
+  if (q >= end || Lower(*q) != 'm') return 0;
+  ++q;
+  if (q < end && *q == '.') ++q;
+  if (q < end && (IsAlpha(*q) || IsDigit(*q))) return 0;
+  p = q;
+  return c == 'a' ? 1 : 2;
+}
+
+int DaysInMonth(int year, int month) {
+  static constexpr int kDays[] = {31, 28, 31, 30, 31, 30,
+                                  31, 31, 30, 31, 30, 31};
+  if (month == 2) {
+    const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    return leap ? 29 : 28;
+  }
+  return kDays[month - 1];
+}
+
+void CivilFromDays(int64_t z, int* year, int* month, int* day) {
+  z += 719468;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const unsigned doe = static_cast<unsigned>(z - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const unsigned mp = (5 * doy + 2) / 153;
+  const unsigned d = doy - (153 * mp + 2) / 5 + 1;
+  const unsigned m = mp < 10 ? mp + 3 : mp - 9;
+  *year = static_cast<int>(static_cast<int64_t>(yoe) + era * 400 + (m <= 2));
+  *month = static_cast<int>(m);
+  *day = static_cast<int>(d);
+}
+
+bool ParseTimeOrdered(std::string_view text, TimeFormat format,
+                      DateOrder order, int default_year, ParsedTime* out) {
   const char* p = text.data();
   const char* end = p + text.size();
   switch (format) {
@@ -407,16 +582,246 @@ bool ParseTime(std::string_view text, TimeFormat format, int default_year,
     case TimeFormat::kEpochAuto:
       return ParseEpoch(p, end, format, out);
     case TimeFormat::kAuto:
-      if (text.size() >= 19 && IsDigit(p[0]) && p[4] == '-') {
-        return ParseIso(p, end, out);
+      // The fixed formats first: they are the fast paths for logs.
+      if (text.size() >= 19 && IsDigit(p[0]) && p[4] == '-' &&
+          ParseIso(p, end, out)) {
+        return true;
       }
-      if (text.size() >= 15 && !IsDigit(p[0])) {
-        return ParseRfc3164(p, end, default_year, out);
+      if (text.size() >= 15 && !IsDigit(p[0]) &&
+          ParseRfc3164(p, end, default_year, out)) {
+        return true;
       }
-      if (text.size() >= 20 && p[2] == '/') return ParseClf(p, end, out);
+      if (text.size() >= 20 && p[2] == '/' && ParseClf(p, end, out)) {
+        return true;
+      }
+      if (ParseAnyTime(text, order, default_year, out)) return true;
+      {
+        // A number followed by a date or time separator is a broken date
+        // ("2024-13-01"), not an epoch.
+        const char* q = p;
+        while (q < end && IsDigit(*q)) ++q;
+        if (q > p && q < end && (*q == '-' || *q == '/' || *q == ':')) {
+          return false;
+        }
+      }
       return ParseEpoch(p, end, TimeFormat::kEpochAuto, out);
   }
   return false;
+}
+
+}  // namespace internal
+
+bool ParseAnyTime(std::string_view text, DateOrder order, int default_year,
+                  ParsedTime* out) {
+  const char* const start = text.data();
+  const char* const end = start + text.size();
+  const char* p = start;
+  using internal::ParseMonthName;
+  using internal::SkipBlanks;
+
+  // An optional weekday: "Mon, 03 Jul 2023", "Monday 3 July 2023".
+  if (p < end && internal::IsAlpha(*p)) {
+    const char* q = p;
+    if (internal::SkipWeekdayName(q, end)) {
+      if (q < end && *q == ',') ++q;
+      SkipBlanks(q, end);
+      p = q;
+    }
+  }
+
+  int y = -1;
+  int m = 0;
+  int d = 0;
+  if (p < end && IsDigit(*p)) {
+    int n1d = 0;
+    const int n1 = internal::Digits(p, end, 1, 4, &n1d);
+    if (n1 < 0 || n1d == 3 || p >= end) return false;
+    const char s1 = *p;
+    if (n1d == 4) {
+      // Year first: 2023-07-03, 2023/7/3, 2023.07.03, 2023-Jul-03.
+      if (s1 != '-' && s1 != '/' && s1 != '.') return false;
+      ++p;
+      y = n1;
+      if (p < end && IsDigit(*p)) {
+        m = internal::Digits(p, end, 1, 2, nullptr);
+      } else {
+        m = ParseMonthName(p, end);
+      }
+      if (m <= 0 || p >= end || *p != s1) return false;
+      ++p;
+      d = internal::Digits(p, end, 1, 2, nullptr);
+    } else if (s1 == '/' || s1 == '-' || s1 == '.') {
+      ++p;
+      if (p < end && internal::IsAlpha(*p)) {
+        // 03-Jul-2023, 3/Jul/23.
+        d = n1;
+        m = ParseMonthName(p, end);
+        if (m == 0 || p >= end || *p != s1) return false;
+        ++p;
+        y = internal::Year(p, end);
+        if (y < 0) return false;
+      } else {
+        const int n2 = internal::Digits(p, end, 1, 2, nullptr);
+        if (n2 < 0 || p >= end || *p != s1) return false;
+        ++p;
+        if (order == DateOrder::kYearMonthDay) {
+          if (n1d != 2) return false;
+          y = n1 < 70 ? 2000 + n1 : 1900 + n1;
+          m = n2;
+          d = internal::Digits(p, end, 1, 2, nullptr);
+        } else {
+          y = internal::Year(p, end);
+          if (y < 0) return false;
+          if (order == DateOrder::kDayMonthYear) {
+            d = n1;
+            m = n2;
+          } else if (order == DateOrder::kMonthDayYear) {
+            m = n1;
+            d = n2;
+          } else if (n1 > 12 && n2 <= 12) {
+            d = n1;
+            m = n2;
+          } else if (n2 > 12 && n1 <= 12) {
+            m = n1;
+            d = n2;
+          } else if (n1 == n2) {
+            d = m = n1;
+          } else {
+            return false;  // "3/07/2023": day or month first? Not guessed.
+          }
+        }
+      }
+    } else {
+      // A day, then a month name: "3 July 2023", "3rd Jul, 2023".
+      d = n1;
+      internal::SkipOrdinal(p, end);
+      SkipBlanks(p, end);
+      m = ParseMonthName(p, end);
+      if (m == 0) return false;
+      y = internal::OptionalYear(p, end);
+      if (y == -2) return false;
+    }
+  } else if (p < end && internal::IsAlpha(*p)) {
+    // A month name, then a day: "Jul 3, 2023", "July 03 2023 10:53".
+    m = ParseMonthName(p, end);
+    if (m == 0) return false;
+    if (p < end && (*p == '-' || *p == '/')) ++p;
+    SkipBlanks(p, end);
+    d = internal::Digits(p, end, 1, 2, nullptr);
+    if (d < 0) return false;
+    internal::SkipOrdinal(p, end);
+    y = internal::OptionalYear(p, end);
+    if (y == -2) return false;
+  } else {
+    return false;
+  }
+
+  uint16_t flags = kTimeNone;
+  if (y == -1) {
+    y = default_year;
+    flags |= kTimeYearInferred;
+  }
+  if (y < 0 || m < 1 || m > 12 || d < 1 || d > internal::DaysInMonth(y, m)) {
+    return false;
+  }
+
+  // An optional time: "T10:53", " 10:53:07.25", ", 4:05 PM".
+  int h = 0;
+  int mi = 0;
+  int s = 0;
+  int64_t ns = 0;
+  {
+    const char* q = p;
+    if (q < end && (*q == 'T' || *q == 't')) {
+      ++q;
+    } else {
+      if (q < end && *q == ',') ++q;
+      SkipBlanks(q, end);
+    }
+    if (q > p && q < end && IsDigit(*q)) {
+      const int hh = internal::Digits(q, end, 1, 2, nullptr);
+      if (hh >= 0 && q < end && *q == ':') {
+        ++q;
+        const int mm = internal::Digits(q, end, 2, 2, nullptr);
+        if (mm >= 0) {
+          int ss = 0;
+          if (q + 1 < end && *q == ':' && IsDigit(q[1])) {
+            ++q;
+            ss = internal::Digits(q, end, 2, 2, nullptr);
+            if (ss >= 0) q += Fraction(q, end, &ns);
+          }
+          const char* a = q;
+          SkipBlanks(a, end);
+          const int mer = internal::ParseMeridiem(a, end);
+          int hour = hh;
+          bool ok = ss >= 0 && ValidClock(hh, mm, ss);
+          if (mer != 0) {
+            ok = ok && hh >= 1 && hh <= 12;
+            hour = hh % 12 + (mer == 2 ? 12 : 0);
+            q = a;
+          }
+          if (ok) {
+            h = hour;
+            mi = mm;
+            s = ss;
+            p = q;
+          } else {
+            ns = 0;
+          }
+        }
+      }
+    }
+  }
+
+  // An optional zone: "Z", "+02:00", " +0200", " UTC", " GMT+2".
+  int offset = 0;
+  {
+    size_t z = Zone(p, end, &offset);
+    if (z == 0 && p + 1 < end && *p == ' ') {
+      z = Zone(p + 1, end, &offset);
+      if (z != 0) ++z;
+    }
+    if (z == 0) {
+      const char* q = p;
+      SkipBlanks(q, end);
+      if (end - q >= 3) {
+        const uint32_t key = (uint32_t{Lower(q[0])} << 16) |
+                             (uint32_t{Lower(q[1])} << 8) | Lower(q[2]);
+        if ((key == (('u' << 16) | ('t' << 8) | 'c') ||
+             key == (('g' << 16) | ('m' << 8) | 't')) &&
+            (q + 3 == end || !internal::IsAlpha(q[3]))) {
+          q += 3;
+          // "GMT+2", "UTC-03:30".
+          offset = 0;
+          if (q + 1 < end && (*q == '+' || *q == '-') && IsDigit(q[1])) {
+            const int sign = *q == '-' ? -1 : 1;
+            const char* r = q + 1;
+            const int hh = internal::Digits(r, end, 1, 2, nullptr);
+            int mm = 0;
+            if (r + 2 < end && *r == ':' && IsDigit(r[1])) {
+              ++r;
+              mm = internal::Digits(r, end, 2, 2, nullptr);
+            }
+            if (hh >= 0 && hh <= 18 && mm >= 0 && mm < 60) {
+              offset = sign * (hh * 3600 + mm * 60);
+              q = r;
+            }
+          }
+          z = static_cast<size_t>(q - p);
+        }
+      }
+    }
+    if (z != 0) {
+      flags |= kTimeHasZone;
+      p += z;
+    }
+  }
+
+  const int64_t days = CachedDaysFromCivil(y, m, d);
+  out->ns = (days * 86400 + h * 3600 + mi * 60 + s - offset) * kNsPerSec + ns;
+  out->flags = flags;
+  out->consumed = static_cast<size_t>(p - start);
+  return true;
 }
 
 }  // namespace fbmp

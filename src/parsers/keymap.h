@@ -61,8 +61,12 @@ class KeyMap {
 // Splits "a,b,c" into parts (empty input gives no parts).
 std::vector<std::string> SplitList(std::string_view text, char sep = ',');
 
-// Applies the "time_keys" setting of a ParserConfig.
-void ApplyKeyConfig(const ParserConfig& config, JsonlOptions* keys);
+// Applies the "time_keys", "time_format", "date_order" and "time_zone"
+// settings of a ParserConfig. kInvalidArgument for an unknown date order.
+Status ApplyKeyConfig(const ParserConfig& config, JsonlOptions* keys);
+
+// Applies "time_format", "date_order" and "time_zone".
+Status ApplyTimeConfig(const ParserConfig& config, TimeOptions* time);
 
 }  // namespace fbmp::internal
 

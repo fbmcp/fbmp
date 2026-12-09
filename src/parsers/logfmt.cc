@@ -54,7 +54,8 @@ std::string Unescape(std::string_view v) {
 
 class LogfmtParser final : public LineParser<LogfmtParser> {
  public:
-  explicit LogfmtParser(const JsonlOptions& keys) : keys_(keys) {}
+  LogfmtParser(const JsonlOptions& keys, TimeReader time)
+      : keys_(keys), time_(std::move(time)) {}
 
   std::string_view name() const override { return "logfmt"; }
 
@@ -111,7 +112,7 @@ class LogfmtParser final : public LineParser<LogfmtParser> {
       case Slot::kTime: {
         ParsedTime t;
         if (sink.wants_time() &&
-            ParseTime(value, TimeFormat::kAuto, b.spec->default_year, &t)) {
+            time_.Read(value, b.spec->default_year, &t)) {
           sink.SetTime(t.ns, t.flags);
         }
         return;
@@ -128,19 +129,22 @@ class LogfmtParser final : public LineParser<LogfmtParser> {
   }
 
   internal::KeyMap keys_;
+  TimeReader time_;
 };
 
 }  // namespace
 
 Result<std::unique_ptr<Parser>> MakeLogfmtParser(const JsonlOptions& keys) {
-  return std::unique_ptr<Parser>(new LogfmtParser(keys));
+  Result<TimeReader> time = TimeReader::Make(keys.time);
+  if (!time.ok()) return time.status();
+  return std::unique_ptr<Parser>(new LogfmtParser(keys, std::move(*time)));
 }
 
 namespace internal {
 
 Result<std::unique_ptr<Parser>> CreateLogfmtParser(const ParserConfig& c) {
   JsonlOptions keys;
-  ApplyKeyConfig(c, &keys);
+  if (Status st = ApplyKeyConfig(c, &keys); !st.ok()) return st;
   return MakeLogfmtParser(keys);
 }
 
