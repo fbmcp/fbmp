@@ -24,7 +24,7 @@ Rules:
 
 ## How it works
 
-1. **Encoding.** The first 256 bytes are held until the encoding is known (`Impl::Take`, `stream.cc:81`). UTF-16 is turned into UTF-8 piece by piece; a code unit or surrogate pair cut between pieces is kept for the next one.
+1. **Encoding.** The first 256 bytes are held until the encoding is known (`Impl::Take`, `stream.cc:81`). UTF-16 and single-byte text are turned into UTF-8 piece by piece; a UTF-16 code unit or surrogate pair cut between pieces is kept for the next one.
 2. **Buffer.** Pieces are appended to one buffer that always has 64 zero bytes after the data, for SIMD reads (`Impl::Append`, `stream.cc:62`). When it must grow, already parsed bytes at the front are moved out first.
 3. **Header.** Parsing waits for a whole first line (or 64 KB), so a CSV parser can read its header in `BeginInput` (`Impl::Prepare`, `stream.cc:262`).
 4. **Complete records.** After each piece, fbmp finds the bytes at the front that hold only complete records (`CompleteBytes`, `stream.cc:233`):

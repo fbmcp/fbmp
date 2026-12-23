@@ -77,7 +77,7 @@ public sealed unsafe class FbmpSession : IDisposable
     // Kept so the context outlives the session.
     private readonly FbmpContext _context;
 
-    /// <param name="parser">A parser name: lines, pattern, jsonl, syslog, logfmt, csv, or a plugin's.</param>
+    /// <param name="parser">A parser name: lines, pattern, jsonl, syslog, logfmt, csv, xml, or a plugin's.</param>
     /// <param name="settings">The parser's settings, as key/value pairs (for example "pattern").</param>
     /// <param name="tags">
     /// Match tags: up to 63 more filters, tested on every record next to <paramref name="filter"/>. A record is kept

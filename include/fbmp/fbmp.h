@@ -192,16 +192,33 @@ struct IoOptions {
 };
 
 // The text encoding of the inputs. Parsers always read UTF-8: fbmp turns
-// UTF-16 inputs into UTF-8 first, into a buffer it owns. Byte offsets of
-// records then count bytes of that UTF-8 text.
+// UTF-16 and single-byte inputs into UTF-8 first, into a buffer it owns.
+// Byte offsets of records then count bytes of that UTF-8 text.
 enum class Encoding : uint8_t {
   // A byte order mark decides: UTF-8, UTF-16LE or UTF-16BE. Without one,
   // an input whose first bytes are ASCII written as UTF-16 (a zero byte in
-  // every other position) is UTF-16; anything else is UTF-8.
+  // every other position) is UTF-16; an input that starts with an XML
+  // declaration naming one of the encodings below is read in it; anything
+  // else is UTF-8.
   kAuto,
   kUtf8,     // Skips a UTF-8 BOM.
   kUtf16Le,  // Skips a UTF-16LE BOM (FF FE).
   kUtf16Be,  // Skips a UTF-16BE BOM (FE FF).
+  // Single-byte code pages: each byte is one character. A byte the code
+  // page leaves undefined becomes U+FFFD.
+  kWindows1250,  // Central European.
+  kWindows1251,  // Cyrillic.
+  kWindows1252,  // Western European.
+  kWindows1253,  // Greek.
+  kWindows1254,  // Turkish.
+  kWindows1255,  // Hebrew.
+  kWindows1256,  // Arabic.
+  kWindows1257,  // Baltic.
+  kWindows1258,  // Vietnamese.
+  kIso8859_1,    // Latin-1.
+  kIso8859_2,    // Latin-2.
+  kIso8859_7,    // Greek.
+  kIso8859_15,   // Latin-9 (Latin-1 with the euro sign).
 };
 
 struct Limits {

@@ -19,6 +19,7 @@ Result<std::unique_ptr<Parser>> CreateJsonlParser(const ParserConfig& c);
 Result<std::unique_ptr<Parser>> CreateSyslogParser(const ParserConfig& c);
 Result<std::unique_ptr<Parser>> CreateLogfmtParser(const ParserConfig& c);
 Result<std::unique_ptr<Parser>> CreateCsvParser(const ParserConfig& c);
+Result<std::unique_ptr<Parser>> CreateXmlParser(const ParserConfig& c);
 
 // "true"/"1"/"yes" -> true, "false"/"0"/"no" -> false, else `fallback`.
 bool ConfigBool(const ParserConfig& c, std::string_view key, bool fallback);

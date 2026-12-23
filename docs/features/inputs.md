@@ -39,10 +39,11 @@ Parsers always read UTF-8. `SessionSpec::encoding` (C: `fbmp_options.encoding`) 
 
 | Value | Effect |
 |---|---|
-| `kAuto` (default) | A byte order mark decides: UTF-8, UTF-16LE or UTF-16BE. Without one, text whose first bytes are ASCII written as UTF-16 (a zero byte in every other position) is UTF-16; anything else is UTF-8. |
+| `kAuto` (default) | A byte order mark decides: UTF-8, UTF-16LE or UTF-16BE. Without one, text whose first bytes are ASCII written as UTF-16 (a zero byte in every other position) is UTF-16. An input that starts with an XML declaration naming a single-byte encoding below (`<?xml version="1.0" encoding="windows-1253"?>`) is read in it. Anything else is UTF-8. |
 | `kUtf8`, `kUtf16Le`, `kUtf16Be` | That encoding; only its own BOM is skipped. |
+| `kWindows1250` to `kWindows1258`, `kIso8859_1`, `kIso8859_2`, `kIso8859_7`, `kIso8859_15` | A single-byte code page: each byte is one character. A byte the code page leaves undefined becomes U+FFFD. |
 
-UTF-16 is turned into UTF-8 in a buffer fbmp owns (`src/core/encoding.cc`). Byte offsets then count bytes of that UTF-8 text, and `InputResult::bytes` is the size before conversion.
+UTF-16 and single-byte text are turned into UTF-8 in a buffer fbmp owns (`src/core/encoding.cc`). The code page tables come from the Unicode mappings (`scripts/gen_single_byte_tables.py` writes `src/core/single_byte_tables.inc`). Byte offsets then count bytes of that UTF-8 text, and `InputResult::bytes` is the size before conversion.
 Unpaired surrogates and a lone last byte become U+FFFD.
 
 ## Delivery: collect or callback
@@ -63,4 +64,4 @@ These map one-to-one onto fbme's callback actions (`kSkipRestOfFile`, `kStopArch
 ## Per-input errors
 
 An input that cannot be read fails alone: its `InputResult::status` says why (`Io`, `Truncated`, `Corrupt`, `ChecksumMismatch`, `LimitExceeded`, `OutOfMemory`, `DecoderFailed`), and the other inputs are still parsed.
-An input that fbmp must hold in memory (decoded, gathered, or turned from UTF-16) and that is larger than `limits.max_input_bytes` fails with `LimitExceeded`. The default is the Context's memory budget ([limits.md](limits.md)).
+An input that fbmp must hold in memory (decoded, gathered, or turned from UTF-16 or a code page) and that is larger than `limits.max_input_bytes` fails with `LimitExceeded`. The default is the Context's memory budget ([limits.md](limits.md)).

@@ -89,7 +89,8 @@ struct Stream::Impl {
   }
 
   // Takes the next piece of the input. The first bytes are held until the
-  // encoding is known; UTF-16 is turned into UTF-8 before it is appended.
+  // encoding is known; UTF-16 and single-byte text is turned into UTF-8
+  // before it is appended.
   void Take(ByteView piece, bool last) {
     if (!encoding_known) {
       first_bytes.append(reinterpret_cast<const char*>(piece.data()),
@@ -100,7 +101,9 @@ struct Stream::Impl {
           internal::DetectEncoding(first_bytes, session->opts.encoding);
       std::string first = std::move(first_bytes);
       first_bytes.clear();
-      if (enc.encoding != Encoding::kUtf8) {
+      if (internal::IsSingleByte(enc.encoding)) {
+        single_byte.emplace(enc.encoding);
+      } else if (enc.encoding != Encoding::kUtf8) {
         utf16.emplace(enc.encoding == Encoding::kUtf16Be);
         first.erase(0, enc.bom);
       } else {
@@ -115,12 +118,16 @@ struct Stream::Impl {
   }
 
   void Put(ByteView bytes, bool last) {
-    if (!utf16) {
+    if (!utf16 && !single_byte) {
       Append(bytes);
       return;
     }
     utf8.clear();
-    utf16->Feed(bytes.data(), bytes.size(), last, &utf8);
+    if (single_byte) {
+      single_byte->Feed(bytes.data(), bytes.size(), &utf8);
+    } else {
+      utf16->Feed(bytes.data(), bytes.size(), last, &utf8);
+    }
     Append(
         ByteView(reinterpret_cast<const uint8_t*>(utf8.data()), utf8.size()));
   }
@@ -319,6 +326,7 @@ struct Stream::Impl {
   bool encoding_known = false;
   std::string first_bytes;  // Held until the encoding is known.
   std::optional<internal::Utf16Decoder> utf16;
+  std::optional<internal::SingleByteDecoder> single_byte;
   size_t utf8_bom = 0;    // Bytes of a UTF-8 BOM at the front, not yet skipped.
   std::string utf8;       // The last piece, turned into UTF-8.
   bool done = false;      // Everything parsed.

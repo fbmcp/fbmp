@@ -28,6 +28,7 @@ add_executable(fbmp_tests
   tags_test.cc
   explain_test.cc
   text_util_test.cc
+  xml_test.cc
   time_reader_test.cc)
 target_link_libraries(fbmp_tests PRIVATE fbmp fbmp_libdeflate_compress
   GTest::gtest_main)

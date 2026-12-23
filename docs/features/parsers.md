@@ -1,6 +1,6 @@
 # Built-in parsers
 
-fbmp has six built-in parsers. A session picks one by name and passes its settings as key-value strings (`SessionSpec::parser_config` in C++, `config` pairs in `fbmp_session_create`).
+fbmp has seven built-in parsers. A session picks one by name and passes its settings as key-value strings (`SessionSpec::parser_config` in C++, `config` pairs in `fbmp_session_create`).
 The same settings exist as C++ structs in `include/fbmp/parsers.h` for clients that build a parser directly.
 
 Every parser sets the record's timestamp when it finds one and writes everything else as attributes ([record.md](record.md)).
@@ -104,9 +104,44 @@ line   = 2024-05-01T12:00:00Z,ERROR,"disk full, retrying"
 record = ts 2024-05-01T12:00:00Z, level=ERROR, message=disk full, retrying
 ```
 
+## `xml`
+
+One record per element at a path, for XML exports. A document cannot be cut at a line, so it is read whole: one thread per document, and memory for its element tree (about the size of the document).
+
+| Setting | Meaning |
+|---|---|
+| `record_path` | The path of the record elements from the root: `/Reservations/Reservation`. Required. |
+| `inherit` | Comma list of ancestors of the records whose fields every record gets, outermost first: `/Reservations, /Reservations/Reservation`. Each must be a strict prefix of `record_path`. |
+| `max_depth` | The deepest element read, 1-1024. Default 64. |
+| `time_keys`, `time_format`, `date_order`, `time_zone` | As for `jsonl`: the first time key that reads fills the timestamp ([Timestamps](#timestamps)). |
+
+Fields:
+- The record element's attributes and its own text, keyed by their names.
+- Each descendant's text and attributes, keyed by the path below the record: `Guest.Country`, `Guest.type`.
+- Namespace prefixes are dropped from names and paths; `xmlns` attributes are not fields.
+- Text is unescaped (`&lt; &gt; &amp; &quot; &apos;` and `&#...;`), CDATA is taken as it is, and both are trimmed. An empty element without attributes gives its key with an empty value.
+- A key written twice (repeated children, or an attribute and a child with the same name) is given twice, in document order.
+- An inherited ancestor gives its own attributes and text and those of its descendants, except the descendants on the way to the records. They are keyed under the ancestor's name (`Reservation.id`, `Reservation.Total`), so they never collide with the record's own fields. They come before the record's own. Fields after the repeated records (a total after the lines) are inherited too.
+
+The record's raw text is its element, from the start tag to the end tag; its line is the line of the start tag.
+
+Safety and errors:
+- A document type declaration (`<!DOCTYPE ...>`) is refused (`InvalidArgument`), so no entity is defined or fetched. Unknown entities stay as written.
+- At most 256 attributes per element and 256 bytes per name.
+- A document that is not well formed (an unclosed or mismatched tag, a second root, text outside the root, too deep) keeps the whole records before the error. The rest becomes one malformed record.
+
+```
+record_path = /Reservations/Reservation/Nights/Night
+inherit     = /Reservations/Reservation
+document    = <Reservations><Reservation id="R1"><Nights><Night date="2024-05-01">120.50</Night>
+              <Night date="2024-05-02">130</Night></Nights><Total>250.50</Total></Reservation></Reservations>
+records     = Reservation.id=R1, Reservation.Total=250.50, date=2024-05-01, Night=120.50
+              Reservation.id=R1, Reservation.Total=250.50, date=2024-05-02, Night=130
+```
+
 ## Timestamps
 
-`pattern`, `jsonl`, `logfmt` and `csv` read their time through a `TimeReader` (`include/fbmp/time_reader.h`, `src/core/time_reader.cc`). Three settings shape it:
+`pattern`, `jsonl`, `logfmt`, `csv` and `xml` read their time through a `TimeReader` (`include/fbmp/time_reader.h`, `src/core/time_reader.cc`). Three settings shape it:
 
 | Setting | Meaning |
 |---|---|

@@ -444,18 +444,25 @@ void BeginInput(const SessionCore& s, LoadedInput* in) {
     in->bom = enc.bom;
   } else {
     // Parsers read UTF-8: convert into a buffer of our own. This drops the
-    // map or buffer that held the UTF-16 bytes.
-    const Utf16Decoder decoder(enc.encoding == Encoding::kUtf16Be);
+    // map or buffer that held the UTF-16 or single-byte bytes.
     const auto* src = reinterpret_cast<const uint8_t*>(in->data) + enc.bom;
     const size_t n = in->size - enc.bom;
-    Result<std::shared_ptr<OwnedBytes>> owned =
-        Allocate(decoder.Utf8Size(src, n), s.opts.limits.max_input_bytes);
-    if (!owned.ok()) {
-      in->status = owned.status();
-      return;
-    }
-    decoder.Convert(src, n, (*owned)->bytes.get());
-    UseOwned(in, std::move(*owned));
+    auto convert = [&](const auto& decoder) {
+      Result<std::shared_ptr<OwnedBytes>> owned =
+          Allocate(decoder.Utf8Size(src, n), s.opts.limits.max_input_bytes);
+      if (!owned.ok()) {
+        in->status = owned.status();
+        return false;
+      }
+      decoder.Convert(src, n, (*owned)->bytes.get());
+      UseOwned(in, std::move(*owned));
+      return true;
+    };
+    const bool ok =
+        IsSingleByte(enc.encoding)
+            ? convert(SingleByteDecoder(enc.encoding))
+            : convert(Utf16Decoder(enc.encoding == Encoding::kUtf16Be));
+    if (!ok) return;
     in->bom = 0;
   }
   const size_t avail = in->size - static_cast<size_t>(in->bom);

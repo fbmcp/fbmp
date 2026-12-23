@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <optional>
 #if defined(__aarch64__) || defined(__ARM_NEON)
 #include <arm_neon.h>
 #elif defined(__SSE2__)
@@ -163,7 +164,136 @@ size_t ConvertAny(bool big_endian, const uint8_t* src, size_t n, bool last,
 
 }  // namespace
 
+namespace {
+
+#include "src/core/single_byte_tables.inc"
+
+char Lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
+
+// The encoding an XML declaration at the front names (`<?xml version="1.0"
+// encoding="windows-1253"?>`), if it is a single-byte one fbmp reads.
+std::optional<Encoding> XmlDeclared(std::string_view head) {
+  size_t i = 0;
+  while (i < head.size() && (head[i] == ' ' || head[i] == '\t' ||
+                             head[i] == '\r' || head[i] == '\n')) {
+    ++i;
+  }
+  head.remove_prefix(i);
+  if (!StartsWith(head, "<?xml")) return std::nullopt;
+  const size_t close = head.find("?>");
+  const std::string_view decl =
+      head.substr(0, close == std::string_view::npos ? head.size() : close);
+  const size_t at = decl.find("encoding");
+  if (at == std::string_view::npos) return std::nullopt;
+  size_t p = at + 8;
+  while (p < decl.size() && (decl[p] == ' ' || decl[p] == '=')) ++p;
+  if (p >= decl.size() || (decl[p] != '"' && decl[p] != '\'')) {
+    return std::nullopt;
+  }
+  const char quote = decl[p++];
+  const size_t end = decl.find(quote, p);
+  if (end == std::string_view::npos || end - p > 32) return std::nullopt;
+  std::string name;
+  for (size_t k = p; k < end; ++k) {
+    if (decl[k] != '-' && decl[k] != '_') name.push_back(Lower(decl[k]));
+  }
+  struct Named {
+    std::string_view name;
+    Encoding encoding;
+  };
+  static constexpr Named kNames[] = {
+      {"windows1250", Encoding::kWindows1250}, {"cp1250", Encoding::kWindows1250},
+      {"windows1251", Encoding::kWindows1251}, {"cp1251", Encoding::kWindows1251},
+      {"windows1252", Encoding::kWindows1252}, {"cp1252", Encoding::kWindows1252},
+      {"windows1253", Encoding::kWindows1253}, {"cp1253", Encoding::kWindows1253},
+      {"windows1254", Encoding::kWindows1254}, {"cp1254", Encoding::kWindows1254},
+      {"windows1255", Encoding::kWindows1255}, {"cp1255", Encoding::kWindows1255},
+      {"windows1256", Encoding::kWindows1256}, {"cp1256", Encoding::kWindows1256},
+      {"windows1257", Encoding::kWindows1257}, {"cp1257", Encoding::kWindows1257},
+      {"windows1258", Encoding::kWindows1258}, {"cp1258", Encoding::kWindows1258},
+      {"iso88591", Encoding::kIso8859_1},      {"latin1", Encoding::kIso8859_1},
+      {"iso88592", Encoding::kIso8859_2},      {"latin2", Encoding::kIso8859_2},
+      {"iso88597", Encoding::kIso8859_7},      {"iso885915", Encoding::kIso8859_15},
+      {"latin9", Encoding::kIso8859_15},
+  };
+  for (const Named& n : kNames) {
+    if (name == n.name) return n.encoding;
+  }
+  return std::nullopt;
+}
+
+const uint16_t* HighHalf(Encoding e) {
+  switch (e) {
+    case Encoding::kWindows1250: return kWindows1250;
+    case Encoding::kWindows1251: return kWindows1251;
+    case Encoding::kWindows1252: return kWindows1252;
+    case Encoding::kWindows1253: return kWindows1253;
+    case Encoding::kWindows1254: return kWindows1254;
+    case Encoding::kWindows1255: return kWindows1255;
+    case Encoding::kWindows1256: return kWindows1256;
+    case Encoding::kWindows1257: return kWindows1257;
+    case Encoding::kWindows1258: return kWindows1258;
+    case Encoding::kIso8859_1: return kIso8859_1;
+    case Encoding::kIso8859_2: return kIso8859_2;
+    case Encoding::kIso8859_7: return kIso8859_7;
+    case Encoding::kIso8859_15: return kIso8859_15;
+    default: return nullptr;
+  }
+}
+
+// Bytes of [src, src + n) up to the first non-ASCII one.
+size_t AsciiPrefix(const uint8_t* src, size_t n) {
+  size_t i = 0;
+  while (i + 8 <= n) {
+    uint64_t w;
+    std::memcpy(&w, src + i, 8);
+    if ((w & 0x8080808080808080ULL) != 0) break;
+    i += 8;
+  }
+  while (i < n && src[i] < 0x80) ++i;
+  return i;
+}
+
+}  // namespace
+
+bool IsSingleByte(Encoding e) { return HighHalf(e) != nullptr; }
+
+SingleByteDecoder::SingleByteDecoder(Encoding encoding)
+    : high_(HighHalf(encoding)) {}
+
+size_t SingleByteDecoder::Utf8Size(const uint8_t* src, size_t n) const {
+  size_t out = 0;
+  for (size_t i = 0; i < n; ++i) {
+    out += src[i] < 0x80 ? 1 : PutUtf8<false>(high_[src[i] - 0x80], nullptr);
+  }
+  return out;
+}
+
+void SingleByteDecoder::Convert(const uint8_t* src, size_t n,
+                                uint8_t* dst) const {
+  size_t i = 0;
+  size_t o = 0;
+  while (i < n) {
+    const size_t ascii = AsciiPrefix(src + i, n - i);
+    std::memcpy(dst + o, src + i, ascii);
+    i += ascii;
+    o += ascii;
+    if (i < n) {
+      o += PutUtf8<true>(high_[src[i] - 0x80], dst + o);
+      ++i;
+    }
+  }
+}
+
+void SingleByteDecoder::Feed(const uint8_t* src, size_t n,
+                             std::string* out) const {
+  const size_t start = out->size();
+  out->resize(start + Utf8Size(src, n));
+  Convert(src, n, reinterpret_cast<uint8_t*>(out->data() + start));
+}
+
 DetectedEncoding DetectEncoding(std::string_view head, Encoding requested) {
+  if (IsSingleByte(requested)) return {requested, 0};
   switch (requested) {
     case Encoding::kUtf8:
       return {Encoding::kUtf8, StartsWith(head, kUtf8Bom) ? size_t{3} : 0};
@@ -173,7 +303,7 @@ DetectedEncoding DetectEncoding(std::string_view head, Encoding requested) {
     case Encoding::kUtf16Be:
       return {Encoding::kUtf16Be,
               StartsWith(head, kUtf16BeBom) ? size_t{2} : 0};
-    case Encoding::kAuto:
+    default:
       break;
   }
   if (StartsWith(head, kUtf8Bom)) return {Encoding::kUtf8, 3};
@@ -193,6 +323,9 @@ DetectedEncoding DetectEncoding(std::string_view head, Encoding requested) {
   const bool mostly_even = zero_even * 4 >= units * 3 && zero_odd * 16 <= units;
   if (mostly_odd) return {Encoding::kUtf16Le, 0};
   if (mostly_even) return {Encoding::kUtf16Be, 0};
+  if (std::optional<Encoding> declared = XmlDeclared(head)) {
+    return {*declared, 0};
+  }
   return {Encoding::kUtf8, 0};
 }
 

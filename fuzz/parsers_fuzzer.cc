@@ -63,12 +63,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   static const bool kRegistered = RegisterPluginParser();
   if (!kRegistered) abort();
   static const char* const kParsers[] = {"lines",  "pattern", "jsonl", "syslog",
-                                         "logfmt", "csv",     "colon"};
+                                         "logfmt", "csv",     "colon", "xml"};
   fbmp::SessionSpec spec;
-  spec.parser_name = kParsers[selector % 7];
+  spec.parser_name = kParsers[selector % 8];
   if (spec.parser_name == "pattern") {
     spec.parser_config = {
         {"pattern", "%{ts} [%{level}] %{thread} %{source}: %{msg}"}};
+  }
+  if (spec.parser_name == "xml") {
+    spec.parser_config = {{"record_path", "/a/r"}, {"inherit", "/a"}};
+    // Single-byte input, as an XML declaration or an explicit encoding asks.
+    if ((selector & 0x40) != 0) spec.encoding = fbmp::Encoding::kWindows1253;
   }
   if (spec.parser_name == "csv" && (selector & 0x40) != 0) {
     spec.parser_config = {{"quoted_newlines", "true"}};

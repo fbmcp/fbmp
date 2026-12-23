@@ -224,8 +224,59 @@ public readonly unsafe struct FbmpRecord
 /// Zero-copy columnar view of one native record batch. Valid only while its owning <see cref="FbmpResults"/>
 /// is alive and not disposed.
 /// </summary>
+/// <summary>
+/// The raw columns of one batch, for hosts that read batches of several libraries through one view of their own.
+/// Raw holds <c>count</c> spans and Attributes <c>attributeTotal</c> key/value span pairs; a span is two uint32,
+/// offset then length, and bit 31 of the offset set means the offset is in Heap, else in Base.
+/// Valid as long as the batch it came from.
+/// </summary>
+public readonly unsafe struct FbmpBatchColumns
+{
+    public nuint Count { get; init; }
+    public uint InputIndex { get; init; }
+    public long* TimestampsNs { get; init; }
+    public ushort* TimeFlags { get; init; }
+    public byte* RecordFlags { get; init; }
+    public uint* Raw { get; init; }
+    public ulong* ByteOffsets { get; init; }
+    public ulong* LineNumbers { get; init; }
+    public uint* AttrBegin { get; init; }
+    public uint* AttrCount { get; init; }
+    public uint* Attributes { get; init; }
+    public nuint AttributeTotal { get; init; }
+    public byte* Base { get; init; }
+    public byte* Heap { get; init; }
+    /// <summary>One mask per record, or null without match tags.</summary>
+    public ulong* Tags { get; init; }
+    /// <summary>Explain sessions: ProbeWords words per record, else null.</summary>
+    public ulong* Probes { get; init; }
+    public int ProbeWords { get; init; }
+}
+
 public readonly unsafe struct FbmpBatchView
 {
+    /// <summary>The raw columns, for hosts with a view of their own.</summary>
+    public FbmpBatchColumns Columns => new()
+    {
+        Count = _native.Count,
+        InputIndex = _native.InputIndex,
+        TimestampsNs = _native.TimestampsNs,
+        TimeFlags = _native.TimeFlags,
+        RecordFlags = _native.RecordFlags,
+        Raw = (uint*)_native.Raw,
+        ByteOffsets = _native.ByteOffsets,
+        LineNumbers = _native.LineNumbers,
+        AttrBegin = _native.AttrBegin,
+        AttrCount = _native.AttrCount,
+        Attributes = (uint*)_native.Attributes,
+        AttributeTotal = _native.AttributeTotal,
+        Base = _native.Base,
+        Heap = _native.Heap,
+        Tags = _tags,
+        Probes = _probes,
+        ProbeWords = _probeWords,
+    };
+
     private const uint OwnedBit = 0x8000_0000u;
 
     private readonly FbmpBatchViewNative _native;

@@ -54,7 +54,7 @@ With `copy_strings`, every kept record's text is copied into the batch, and the 
 | Field | Meaning |
 |---|---|
 | `status` | `Ok`, or why this input failed (`Io`, `Corrupt`, `ChecksumMismatch`, `LimitExceeded`, `Cancelled`, ...). |
-| `bytes` | Size of the input (before UTF-16 became UTF-8). |
+| `bytes` | Size of the input (before UTF-16 or a code page became UTF-8). |
 | `records_seen` | Records the parser read. |
 | `records_matched` | Records that passed the filter and were delivered. |
 | `records_tagged` | Records delivered only because a match tag passed ([filters.md](filters.md#match-tags)). 0 without tags. |

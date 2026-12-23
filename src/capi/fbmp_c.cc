@@ -294,7 +294,7 @@ fbmp_status CreateSession(fbmp_context* ctx, const char* parser_name,
     spec.default_year = options->default_year;
     spec.limits.max_records = options->max_records;
     if (options->encoding < FBMP_ENCODING_AUTO ||
-        options->encoding > FBMP_ENCODING_UTF16BE) {
+        options->encoding > FBMP_ENCODING_ISO_8859_15) {
       return FBMP_INVALID_ARGUMENT;
     }
     spec.encoding = static_cast<fbmp::Encoding>(options->encoding);

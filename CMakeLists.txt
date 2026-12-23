@@ -65,6 +65,7 @@ set(FBMP_SOURCES
   src/parsers/pattern.cc
   src/parsers/registry.cc
   src/parsers/syslog.cc
+  src/parsers/xml.cc
   src/platform/cpu.cc
   src/platform/cpu_governor.cc
   src/platform/thread_pool.cc

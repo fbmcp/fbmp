@@ -28,6 +28,7 @@ constexpr BuiltinParser kBuiltinParsers[] = {
     {"syslog", &CreateSyslogParser},
     {"logfmt", &CreateLogfmtParser},
     {"csv", &CreateCsvParser},
+    {"xml", &CreateXmlParser},
 // {"name", &factory}, entries for the extra parsers (generated).
 #include "fbmp_extra_parser_entries.inc"
 };

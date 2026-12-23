@@ -39,6 +39,19 @@ public enum FbmpEncoding
     Utf8,
     Utf16Le,
     Utf16Be,
+    Windows1250,
+    Windows1251,
+    Windows1252,
+    Windows1253,
+    Windows1254,
+    Windows1255,
+    Windows1256,
+    Windows1257,
+    Windows1258,
+    Iso8859_1,
+    Iso8859_2,
+    Iso8859_7,
+    Iso8859_15,
 }
 
 /// <summary>How a text filter compares. Same values as <c>text_op</c>.</summary>

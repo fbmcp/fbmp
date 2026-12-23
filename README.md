@@ -8,7 +8,7 @@
 # fbmp
 
 fbmp is a fast bare metal parser for log files: a C++20 library with a C API.
-It reads logs of any format (pattern templates, JSONL, syslog, logfmt, CSV, or your own parser) and returns every record in one shape: a timestamp plus key-value attributes.
+It reads logs of any format (pattern templates, JSONL, syslog, logfmt, CSV, XML, or your own parser) and returns every record in one shape: a timestamp plus key-value attributes.
 On the way it keeps only the records that pass a filter, using a SIMD search to skip records that cannot match.
 
 ```cpp

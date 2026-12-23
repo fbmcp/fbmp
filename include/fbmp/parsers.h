@@ -112,6 +112,30 @@ struct CsvOptions {
 FBMP_API Result<std::unique_ptr<Parser>> MakeCsvParser(
     const CsvOptions& options = {});
 
+// "xml": one record per element at `record_path`. The whole document is
+// read at once (not splittable). Fields: the record element's attributes
+// and its own text (keyed by their names), and the text and attributes of
+// its descendants, keyed by their path below it ("Guest.Country",
+// "Guest.type"). Namespace prefixes are dropped. A value written twice
+// (repeated children, or an attribute and a child of the same name) gives
+// the key twice, in document order.
+struct XmlOptions {
+  // Key "record_path": "/Reservations/Reservation".
+  std::string record_path;
+  // Key "inherit": ancestors of the records ("/Reservations/Reservation"
+  // when the records are its "/Reservations/Reservation/Nights/Night")
+  // whose fields every record gets, outermost first, keyed under the
+  // ancestor's name ("Reservation.id", "Reservation.Total"). An ancestor's
+  // fields leave out its descendants on the way to the records.
+  std::vector<std::string> inherit;
+  // Key "max_depth": deepest element read, 1-1024.
+  int max_depth = 64;
+  // Keys that are the timestamp, and how it is written.
+  JsonlOptions keys;
+};
+FBMP_API Result<std::unique_ptr<Parser>> MakeXmlParser(
+    const XmlOptions& options = {});
+
 }  // namespace fbmp
 
 #endif  // FBMP_INCLUDE_FBMP_PARSERS_H_
