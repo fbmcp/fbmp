@@ -93,9 +93,11 @@ FBMP_INLINE void CsvMasks64(const uint8_t* p, uint8_t quote, uint8_t delim,
 #endif
 }
 
+// What one source column gives: the timestamp, attributes, or both
+// ("ts=Arrival,arrival=Arrival").
 struct Column {
-  Slot slot = Slot::kNone;
-  std::string name;  // Attribute key for kNone.
+  bool time = false;
+  std::vector<std::string> names;  // Attribute keys.
 };
 
 // One entry of CsvOptions::columns: "name=column".
@@ -174,13 +176,18 @@ class CsvParser final : public Parser {
       Column& c = st->columns[i];
       const std::string header =
           i < names.size() ? names[i] : "c" + std::to_string(i);
-      c.name = header;
-      if (!has_time_mapping_) c.slot = keys_.Find(header);
+      c.time = !has_time_mapping_ && keys_.Find(header) == Slot::kTime;
+      bool mapped = c.time;
       for (const Mapping& m : mappings_) {
         if (m.by_index ? m.index != i : m.column != header) continue;
-        c.slot = m.slot;
-        if (m.slot == Slot::kNone) c.name = m.name;
+        mapped = true;
+        if (m.slot == Slot::kTime) {
+          c.time = true;
+        } else {
+          c.names.push_back(m.name);
+        }
       }
+      if (!mapped) c.names.push_back(header);
     }
     *state = std::move(st);
     return skip;
@@ -324,10 +331,10 @@ class CsvParser final : public Parser {
     const Column* col = st != nullptr && index < st->columns.size()
                             ? &st->columns[index]
                             : nullptr;
-    const Slot slot = col != nullptr ? col->slot : Slot::kNone;
-    if (slot == Slot::kTime ? !sink.wants_time() : !sink.wants_attributes()) {
-      return;
-    }
+    const bool time = col != nullptr && col->time && sink.wants_time();
+    const bool attributes =
+        (col == nullptr || !col->names.empty()) && sink.wants_attributes();
+    if (!time && !attributes) return;
     std::string_view v(fb, static_cast<size_t>(fe - fb));
     bool owned = false;
     std::string unq;
@@ -345,15 +352,17 @@ class CsvParser final : public Parser {
       }
     }
     const std::string_view value = owned ? std::string_view(unq) : v;
-    if (slot == Slot::kTime) {
+    if (time) {
       ParsedTime t;
       if (time_.Read(value, b.spec->default_year, &t)) {
         sink.SetTime(t.ns, t.flags);
       }
-      return;
     }
+    if (!attributes) return;
     if (col != nullptr) {
-      sink.AddAttributeFixedKey(col->name, value, owned);
+      for (const std::string& name : col->names) {
+        sink.AddAttributeFixedKey(name, value, owned);
+      }
     } else {
       // A column the header did not have: a key made per record.
       sink.AddAttributeOwned("c" + std::to_string(index), true, value, owned);

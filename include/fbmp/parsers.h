@@ -91,8 +91,10 @@ FBMP_API Result<std::unique_ptr<Parser>> MakeLogfmtParser(
 
 // "csv": delimited records.
 // Attributes: one per column, keyed by the header name (or "c0", "c1", ...
-// without a header, or the name given in `columns`). A column whose header
+// without a header, or the names given in `columns`). A column whose header
 // is a time key fills the timestamp instead, unless `columns` names one.
+// `columns` may name a column more than once: it then gives the timestamp
+// and attributes, or several attributes.
 struct CsvOptions {
   char delimiter = ',';  // Key "delimiter" ("," "tab" ";" "|").
   char quote = '"';      // Key "quote".

@@ -366,6 +366,40 @@ TEST(CsvParserTest, WrittenDatesOrderAndZone) {
   EXPECT_FALSE(MakeCsvParser(bad).ok());
 }
 
+TEST(CsvParserTest, OneColumnGivesTimeAndAttributes) {
+  const std::string csv =
+      "Booked,Arrival,Departure\n"
+      "27/10/2026,02/11/2026,03/11/2026\n"
+      "28/10/2026,soon,\"a \"\"b\"\"\"\n";
+  // Any order of the entries, by name or by index.
+  for (const char* columns :
+       {"ts=Arrival,arrival=Arrival,left=Departure,out=Departure",
+        "arrival=Arrival,ts=Arrival,left=Departure,out=Departure",
+        "ts=1,arrival=Arrival,left=2,out=Departure"}) {
+    SCOPED_TRACE(columns);
+    Results r = RunSpec(
+        csv, Named("csv", {{"columns", columns}, {"date_order", "dmy"}}));
+    ASSERT_EQ(r.size(), 2u);
+    // 2026-11-02 00:00 UTC.
+    EXPECT_EQ(r.at(0).timestamp_ns(), int64_t{1793577600} * kSec);
+    EXPECT_EQ(Keys(r.at(0)), (V{"Booked", "arrival", "left", "out"}));
+    EXPECT_EQ(r.at(0).attribute("arrival"), "02/11/2026");
+    EXPECT_EQ(r.at(0).attribute("out"), "03/11/2026");
+    // A time that cannot be read is still there as text.
+    EXPECT_FALSE(r.at(1).has_time());
+    EXPECT_EQ(r.at(1).attribute("arrival"), "soon");
+    EXPECT_EQ(r.at(1).attribute("left"), "a \"b\"");
+    EXPECT_EQ(r.at(1).attribute("out"), "a \"b\"");
+  }
+  // Naming a time key's column adds an attribute; it stays the timestamp.
+  Results k = RunSpec(csv, Named("csv", {{"columns", "arrival=Arrival"},
+                                         {"time_keys", "Arrival"},
+                                         {"date_order", "dmy"}}));
+  ASSERT_EQ(k.size(), 2u);
+  EXPECT_EQ(k.at(0).timestamp_ns(), int64_t{1793577600} * kSec);
+  EXPECT_EQ(k.at(0).attribute("arrival"), "02/11/2026");
+}
+
 TEST(CsvParserTest, LongRecordsCrossBlocks) {
   std::string csv = "msg,level\n";
   std::string expected;

@@ -91,12 +91,12 @@ Delimited records (CSV, TSV, ...).
 | `delimiter` | `,` (default), `tab` (or `\t`), `;`, `|`, ... |
 | `quote` | Default `"`. |
 | `header` | `true` (default): the first line names the columns. |
-| `columns` | Explicit mapping, comma list of `name=column`, where column is a header name or a 0-based index: `ts=0,owner=2,text=FreeText`. `ts` (or `time`, `timestamp`) makes the column the timestamp. |
+| `columns` | Explicit mapping, comma list of `name=column`, where column is a header name or a 0-based index: `ts=0,owner=2,text=FreeText`. `ts` (or `time`, `timestamp`) makes the column the timestamp. A column may be named more than once: `ts=Arrival,arrival=Arrival` gives both the timestamp and an attribute with the text as written. |
 | `quoted_newlines` | `true`: newlines may be inside quoted fields. The input is then parsed on one thread (it cannot be cut into slices). |
-| `time_keys` | Header names that are the timestamp when `columns` is not given. |
+| `time_keys` | Header names that are the timestamp, as written in the header. Ignored when `columns` names a `ts`. |
 | `time_format`, `date_order`, `time_zone` | How the time column is read ([Timestamps](#timestamps)). |
 
-Attributes: one per column, keyed by the header name, `c0`, `c1`, ... without a header, or the name given in `columns`.
+Attributes: one per column, keyed by the header name, `c0`, `c1`, ... without a header, or the names given in `columns`. The timestamp column is an attribute only when `columns` also gives it a name.
 
 ```
 header = time,level,message
