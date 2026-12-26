@@ -1,56 +1,10 @@
-# Your own parser
+# Custom Parsers and Plugin System
 
-A log format the built-in parsers do not cover gets its own parser.
-The engine does the rest (reading, slicing, threads, prefilter, filtering, batching), so a parser only turns a block of records into calls on a `RecordSink`.
-There are four ways to add one; the engine treats them all as `fbmp::Parser`.
+`fbmp` supports four ways to add custom parsers without modifying core engine code.
 
-| Way | Where the code lives | Interface |
-|---|---|---|
-| 1. In the client's C++ code | The application, linked with fbmp by the same compiler | `fbmp::Parser` / `fbmp::LineParser<T>` (`include/fbmp/parser.h`) |
-| 2. Compiled into the library | A folder of its own, built with `FBMP_EXTRA_PARSERS` | same as 1 |
-| 3. A plugin file (`.dll` / `.dylib` / `.so`) | Built apart, loaded at run time | the C ABI (`include/fbmp/plugin.h`), most easily through the header-only C++ SDK `include/fbmp/plugin_sdk.h` |
-| 4. Another language in the same process (C, C#, Python) | The application | the same C ABI, registered with `fbmp_register_parser` |
+## 1. Compile-Time Extra Parsers (`FBMP_EXTRA_PARSERS`)
 
-## The contract
-
-A parser is immutable once built, so one instance serves every thread at once.
-
-| Member | Purpose |
-|---|---|
-| `name()` | The name. |
-| `caps()` | `multiline` (continuation lines join the record before), `splittable` (big inputs may be cut at record starts), `raw_field_text` (attribute values are copied from the bytes unchanged, so attribute filters may feed the prefilter). |
-| `ParseBlock(block, sink)` | Parses every record in `[block.begin, block.end)`. Called once per block of many records. Bytes up to `block.readable_end` may be read (SIMD loads past the end). |
-| `IsRecordStart(line)` | For multi-line parsers: does this line start a record? Runs on every line, so it must be cheap. |
-| `BeginInput(head, spec, &state)` | Optional. Sees the first 64 KB of each input; may build per-input state and return how many header bytes to skip (CSV). |
-| `NewThreadState()` | Optional. Per-thread scratch (simdjson's parser, for example). |
-| `RequiredContext(attr, value)` | Optional. The text around an attribute value that every matching record contains, for the prefilter (the `pattern` parser returns `[ERROR]` for `level = ERROR` in `[%{level}]`). |
-
-A record is written like this: `sink.Begin(raw, line)`, `sink.SetTime(ns, flags)`, `sink.AddAttribute(key, value)` for text inside the block, `AddAttributeOwned` for text the parser made (copied), `AddAttributeFixedKey` for a constant key (copied once per batch), then `Commit()`, `CommitMalformed()` or `Discard()`.
-
-## 1. `LineParser<T>`: the easy way
-
-`LineParser<T>` generates the per-line loop around one `ParseRecord` call, with no virtual call per line (`parser.h:261`). It frames lines with the SIMD line finder in `include/fbmp/lines.h`.
-
-```cpp
-class MyParser : public fbmp::LineParser<MyParser> {
- public:
-  std::string_view name() const override { return "my"; }
-  bool ParseRecord(const fbmp::RecordText& r, const fbmp::Block&,
-                   fbmp::RecordSink& sink) const {
-    if (sink.wants_attributes()) sink.AddAttributeFixedKey("message", r.first_line, false);
-    return true;  // false: malformed
-  }
-};
-FBMP_REGISTER_PARSER("my", [](const fbmp::ParserConfig&)
-    -> fbmp::Result<std::unique_ptr<fbmp::Parser>> { return std::unique_ptr<fbmp::Parser>(new MyParser); });
-```
-
-`ParseRecord` may also return `fbmp::Parsed::kSkip` to drop a line silently (a blank line). A multi-line parser adds `bool IsStart(std::string_view line) const` and sets `caps().multiline`.
-A session may also use a parser instance directly: `SessionSpec::parser = &my_parser`.
-
-## 2. Compiled into the library
-
-A folder with a `parser.cmake`:
+External parser folders can be compiled directly into `libfbmp` via CMake (`cmake/ExtraParsers.cmake`). Each folder contains a `parser.cmake` calling `fbmp_add_parser`:
 
 ```cmake
 fbmp_add_parser(
@@ -60,35 +14,52 @@ fbmp_add_parser(
   SOURCES  example_kv.cc)
 ```
 
-```sh
+Pass one or more folders (relative to the source root or absolute) at CMake configure time:
+
+```bash
 cmake --preset release -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
 ```
 
-`cmake/ExtraParsers.cmake` writes two generated include files that `src/parsers/builtin_list.cc` includes, so no core file is edited.
-The built-in list is explicit, not self-registering static objects, because a linker drops unused object files from a static library and a self-registering parser could silently disappear.
+CMake appends `SOURCES` to `FBMP_SOURCES` and generates `fbmp_extra_parser_headers.inc` and `fbmp_extra_parser_entries.inc` in `${PROJECT_BINARY_DIR}/generated`, which `src/parsers/builtin_list.cc` includes into `kBuiltinParsers`. See `parsers/contrib/example_kv/` for a complete working example.
 
-## 3. Plugin files
+## 2. In-Process C++ Parsers (`fbmp/parser.h`)
 
-A plugin exports one C function, `fbmp_plugin_init(host, registrar)`, and registers its parsers through the host's function table.
-Only C types and function pointers cross the boundary, so the plugin may use any compiler or C++ runtime, and it links to nothing from fbmp.
-`examples/plugin_colon/` is a complete plugin built with `fbmp::plugin_sdk`.
+Applications linking `fbmp` with the same C++20 compiler can implement `fbmp::Parser` or `fbmp::LineParser<Impl>`:
 
-```cpp
-fbmp::Registry::Global().LoadPlugin("plugins/fbmp_colon.dylib");   // one file
-fbmp::Registry::Global().LoadPluginDir("plugins");                 // every fbmp_*.dylib / .so / .dll
-```
+- Derive from `fbmp::LineParser<MyParser>` and implement `name()`, `ParseRecord(const RecordText&, const Block&, RecordSink&) const` (returning `bool` or `fbmp::Parsed`), and optionally `caps()` and `IsStart(std::string_view) const` for multiline records.
+- `LineParser<Impl>` generates `ParseBlock()` using `ForEachRecord()` (`include/fbmp/lines.h`) without a virtual call per line, and reports newline counts back to the engine via `block.newlines_out`.
+- Register a factory with `Registry::Global().Register(name, factory)` (or the `FBMP_REGISTER_PARSER(name, factory)` macro), or pass an unmanaged `const Parser*` directly in `SessionSpec::parser`.
+- A `Parser` instance must be immutable after construction because worker threads call `ParseBlock()` and `IsRecordStart()` concurrently. Per-thread scratch goes in `NewThreadState()` and per-input state (such as a parsed header) goes in `BeginInput()`.
 
-C: `fbmp_plugin_load`, `fbmp_plugin_load_dir`, `fbmp_plugin_unload`.
+## 3. Standalone Shared-Library Plugins (`fbmp/plugin.h` and `fbmp/plugin_sdk.h`)
 
-- **All or nothing.** If init fails or a name is taken, nothing is registered.
-- **Versioning.** fbmp refuses a plugin whose exported `fbmp_plugin_abi_version` is another major version (`Unsupported`). Every struct starts with `struct_size`, so a plugin built against an older header keeps working with a newer host of the same major version.
-- **Isolation.** POSIX loads with `RTLD_NOW | RTLD_LOCAL`, so one plugin's symbols never replace another's (`src/platform/dynamic_library_posix.cc:30`). Windows uses `LoadLibraryExW` and searches the plugin's own folder first.
-- **Lifetime.** Unloading removes the parser names. The file stays mapped until the last session that uses one of its parsers is gone.
-- **Cost.** Each sink call from a plugin is one indirect call through `fbmp_sink_api` (`src/plugin/c_parser.cc`). `add_attributes` writes all pairs of a record in one call.
+Parsers distributed as separate `.so`, `.dylib`, or `.dll` modules use the C ABI in `include/fbmp/plugin.h` (`FBMP_PLUGIN_ABI_VERSION = 1`). Plugins do not link against `libfbmp`; host helper functions (`register_parser`, `parse_time`, `parse_uint64`) are passed in `fbmp_host_api` at load time.
 
-## 4. Another language in the process
+### C++ Header-Only SDK (`fbmp/plugin_sdk.h`)
 
-`fbmp_register_parser(name, &vtable, user)` adds a parser written against `plugin.h` from the running process.
-`examples/csharp/` registers a parser written in C# this way, then parses with it through the C API (run: `FBMP_LIBRARY=$PWD/build/release/libfbmp.dylib dotnet run --project examples/csharp -c Release`).
+C++ plugin authors include `fbmp/plugin_sdk.h` (exposed as CMake target `fbmp::plugin_sdk`) and derive from `fbmp::plugin::LineParser<Impl>` or `fbmp::plugin::Parser`:
 
-The global registry is process-wide, and the C API always uses it. Two callers that register different parsers under one name in the same process conflict; register once at start-up. In C++, a session can look names up in a registry of its own instead (`SessionSpec::registry`, `Registry(Registry::Builtins::kExclude)` for an empty one).
+- Configuration is passed as `fbmp::plugin::Config`. The SDK instantiates `T` via `T::Create(const Config&)` if present, then `T(const Config&)`, then `T()`.
+- The `FBMP_PLUGIN(FBMP_PLUGIN_PARSER("name", ClassType), ...)` macro exports `fbmp_plugin_abi_version` and `fbmp_plugin_init`.
+- Any C++ exception thrown inside a plugin callback is caught at the C boundary (`BeginInput` returns `FBMP_ABORTED`, `Create` returns `FBMP_INVALID_ARGUMENT`, `ParseBlock` stops the block).
+- See `examples/plugin_colon/` for a standalone CMake plugin project.
+
+### Plain C or Other Languages (`fbmp/plugin.h`)
+
+A plugin exports `fbmp_plugin_init(const fbmp_host_api* host, fbmp_registrar* registrar)` and optionally `fbmp_plugin_abi_version(void)`. It populates a `fbmp_parser_vtable` (`struct_size`, required `create` and `parse_block`, optional `destroy`, `caps`, `begin_input`, `new_thread_state`, `destroy_state`, `is_record_start`, `release`) and registers it via `host->register_parser`.
+
+Every struct begins with `struct_size` so plugins built against older headers of ABI version 1 remain compatible with newer hosts.
+
+### In-Process C ABI Registration
+
+C, C#, or Python callers in the same process can register a `fbmp_parser_vtable` directly without loading a separate shared library:
+
+- C++: `Registry::Register(name, vtable, user)`
+- C: `fbmp_register_parser(name, vtable, user)` and `fbmp_unregister_parser(name)`
+- Host helpers for in-process C ABI parsers are accessible via `fbmp_plugin_host()`.
+
+## 4. Loading and Unloading Plugins (`src/plugin/plugin_loader.cc`)
+
+- **Single file**: `Registry::LoadPlugin(path)` / `fbmp_plugin_load(path, &out)` opens the shared library, checks `fbmp_plugin_abi_version` (if exported), invokes `fbmp_plugin_init`, and commits all registered parsers atomically (`RegisterAll`). If any name is empty, already registered, or duplicated, or if `fbmp_plugin_init` returns a non-OK status, nothing is added.
+- **Directory**: `Registry::LoadPluginDir(dir)` / `fbmp_plugin_load_dir(dir, &out)` loads all regular files in sorted name order whose filename starts with `fbmp_` and ends with `.dll` (Windows), `.dylib` or `.so` (macOS), or `.so` (other POSIX). Loading is all-or-nothing: a failure in any plugin unloads every plugin loaded earlier in the same call.
+- **Unloading**: `Registry::UnloadPlugin(info)` / `fbmp_plugin_unload(p)` unregisters the plugin's parser names. The underlying `DynamicLibrary` stays mapped via reference counting (`std::shared_ptr<const void>`) until every active `Session` using its parsers is destroyed.
