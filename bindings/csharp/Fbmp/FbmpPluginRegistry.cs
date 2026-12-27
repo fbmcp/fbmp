@@ -5,7 +5,7 @@ namespace Fbmp;
 
 /// <summary>
 /// The parser plugins of this process, shared by every run and every check. fbmp's parser
-/// registry is process-wide (docs/features/native-interop.md): if each run loaded and unloaded its own copy,
+/// registry is process-wide: if each run loaded and unloaded its own copy,
 /// two runs with the same plugin would clash, and one run's unload would remove the parsers of
 /// the other. Here each plugin file is loaded once and unloaded when its last user is done.
 /// </summary>

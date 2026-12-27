@@ -5,7 +5,7 @@ namespace Fbmp;
 
 /// <summary>
 /// Parser plugin files. fbmp's parser registry is process-wide, so a loaded plugin's
-/// parsers are visible to every session in the process (docs/features/native-interop.md).
+/// parsers are visible to every session in the process.
 /// </summary>
 public sealed unsafe class FbmpPlugin : IDisposable
 {

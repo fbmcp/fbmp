@@ -20,8 +20,7 @@ permissions:
   contents: read
 
 env:
-  # Real licenses for the tests that need a usable one (fbmcp-l issues them; see
-  # docs/features/licensing.md). No build trusts fbmcp-l's test keys.
+  # Real licenses for the tests that need a usable one (fbmcp-l issues them). No build trusts fbmcp-l's test keys.
   FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
 
 jobs:

@@ -13,6 +13,7 @@ Mandatory rules for agents working on or documenting `fbmp`.
    - `docs/system-architecture.md` covers how `fbmp` fits into `fbmcp-suite`.
    - `docs/features/<feature>.md` has one file per concrete implemented feature.
 4. **Writing style:** Use technical, simple, direct, and grounded prose. Avoid marketing language and rhetorical padding (never use "not only ... but also ...", "seamlessly", "leverages", or "empowers").
+5. **No documents in code comments.** Never name, link to, or cite a documentation file (`*.md`) in a code comment, docstring, or configuration-file comment. Write the reason in the comment itself. When you edit a comment that names one, remove the reference. Files the program reads or packages at run time are not documentation files.
 
 ## Codebase Conventions
 
