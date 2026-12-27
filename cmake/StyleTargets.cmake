@@ -25,13 +25,16 @@ if(FBMP_CLANG_TIDY)
   set(FBMP_TIDY_FILES ${FBMP_STYLE_FILES})
   list(FILTER FBMP_TIDY_FILES INCLUDE REGEX "\\.cc$")
   # A non-Apple clang-tidy needs the SDK path to find system headers.
-  set(FBMP_TIDY_EXTRA_ARGS "")
+  # The fuzzers and examples are not in the build's compile commands, so they get the include folders here.
+  set(FBMP_TIDY_EXTRA_ARGS
+    --extra-arg=-I${PROJECT_SOURCE_DIR} --extra-arg=-I${PROJECT_SOURCE_DIR}/include
+    --extra-arg=-I${PROJECT_SOURCE_DIR}/third_party/libdeflate)
   if(APPLE)
     execute_process(COMMAND xcrun --show-sdk-path
       OUTPUT_VARIABLE FBMP_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE
       ERROR_QUIET)
     if(FBMP_SDK_PATH)
-      set(FBMP_TIDY_EXTRA_ARGS --extra-arg=-isysroot${FBMP_SDK_PATH})
+      list(APPEND FBMP_TIDY_EXTRA_ARGS --extra-arg=-isysroot${FBMP_SDK_PATH})
     endif()
   endif()
   add_custom_target(fbmp-lint

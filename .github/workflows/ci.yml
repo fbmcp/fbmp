@@ -38,52 +38,13 @@ jobs:
       - run: scripts/lint.sh
 
   style:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Install LLVM (clang-tidy) and PCRE2
-        run: brew install llvm pcre2
+      - name: Install clang-tidy and PCRE2
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy libpcre2-dev
       - run: cmake --preset release
       - run: cmake --build --preset release --target lint
-
-  macos:
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [release, asan, tsan]
-    steps:
-      - uses: actions/checkout@v5
-      # PCRE2 is optional; installing it runs the Filter::Regex tests too.
-      - name: Install PCRE2
-        run: brew install pcre2
-      # The example in-repo parser is compiled in, so its test runs too.
-      - run: >-
-          cmake --preset ${{ matrix.preset }} -DFBMP_WITH_PCRE2=ON
-          -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
-      - run: cmake --build --preset ${{ matrix.preset }} -j 4
-      - run: ctest --preset ${{ matrix.preset }} -j 4
-      # A plugin built on its own against the installed package, the way
-      # users build theirs.
-      - name: Out-of-tree plugin
-        if: matrix.preset == 'release'
-        run: |
-          cmake --install build/release --prefix "$PWD/install"
-          cmake -S install/share/fbmp/examples/plugin_colon -B build/plugin \
-            -DCMAKE_PREFIX_PATH="$PWD/install" -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/plugin
-          test -f build/plugin/fbmp_colon.so
-      # A parser written in C#, registered through the plugin ABI and used
-      # through the C API of the shared library.
-      - uses: actions/setup-dotnet@v4
-        if: matrix.preset == 'release'
-        with:
-          dotnet-version: 8.0.x
-      - name: C# parser
-        if: matrix.preset == 'release'
-        run: >-
-          FBMP_LIBRARY="$PWD/build/release/libfbmp.dylib"
-          dotnet run --project examples/csharp -c Release
 
   linux:
     runs-on: ${{ matrix.os }}
@@ -126,8 +87,7 @@ jobs:
           FBMP_LIBRARY="$PWD/build/release/libfbmp.so"
           dotnet run --project examples/csharp -c Release
 
-  # Linux: GitHub's macOS runners are scarce, and Ubuntu's clang ships the
-  # libFuzzer runtime (libclang-rt-18-dev).
+  # Ubuntu's clang ships the libFuzzer runtime (libclang-rt-18-dev).
   fuzz:
     runs-on: ubuntu-24.04
     strategy:
@@ -172,14 +132,11 @@ jobs:
 
   # The release build, packaged as fbmp-X.Y.Z-<platform>.tar.gz.
   package:
-    needs: [style, macos, linux, fuzz]
+    needs: [style, linux, fuzz]
     strategy:
       fail-fast: true
       matrix:
         include:
-          - os: macos-15
-            preset: release
-            platform: macos-arm64
           - os: ubuntu-24.04
             preset: release
             platform: linux-x64
@@ -198,19 +155,11 @@ jobs:
       # A static PCRE2, so the packages need no PCRE2 installed.
       - name: Install PCRE2
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y libpcre2-dev
-            arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-            inc="/usr/include"
-            lib="/usr/lib/$arch/libpcre2-8.a"
-            licence="/usr/share/doc/libpcre2-dev/copyright"
-          else
-            brew install pcre2
-            root="$(brew --prefix pcre2)"
-            inc="$root/include"
-            lib="$root/lib/libpcre2-8.a"
-            licence="$root/LICENCE.md"
-          fi
+          sudo apt-get update && sudo apt-get install -y libpcre2-dev
+          arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          inc="/usr/include"
+          lib="/usr/lib/$arch/libpcre2-8.a"
+          licence="/usr/share/doc/libpcre2-dev/copyright"
           test -f "$lib" && test -f "$licence"
           echo "PCRE2_INCLUDE=$inc" >> "$GITHUB_ENV"
           echo "PCRE2_LIBRARY=$lib" >> "$GITHUB_ENV"
