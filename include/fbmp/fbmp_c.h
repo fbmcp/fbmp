@@ -222,7 +222,7 @@ FBMP_API fbmp_status fbmp_unregister_parser(const char* name);
 /* 1 if a parser type of that name is registered, else 0. */
 FBMP_API int fbmp_parser_exists(const char* name);
 
-/* Plugin files (.dll / .dylib / .so, see fbmp/plugin.h). */
+/* Plugin files (.dylib / .so, see fbmp/plugin.h). */
 typedef struct fbmp_plugin fbmp_plugin;
 /* Loads one plugin file (UTF-8 path) and registers its parsers, all or
  * nothing. */

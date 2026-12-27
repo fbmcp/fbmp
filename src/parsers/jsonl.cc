@@ -225,11 +225,10 @@ class JsonlParser final : public LineParser<JsonlParser> {
     switch (slot) {
       case Slot::kTime: {
         ParsedTime t;
-        const bool ok =
-            type == od::json_type::number
-                ? time_.Read(text, TimeFormat::kEpochAuto,
-                             b.spec->default_year, &t)
-                : time_.Read(text, b.spec->default_year, &t);
+        const bool ok = type == od::json_type::number
+                            ? time_.Read(text, TimeFormat::kEpochAuto,
+                                         b.spec->default_year, &t)
+                            : time_.Read(text, b.spec->default_year, &t);
         if (ok) {
           sink.SetTime(t.ns, t.flags);
         }

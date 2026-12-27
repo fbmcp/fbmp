@@ -168,7 +168,9 @@ namespace {
 
 #include "src/core/single_byte_tables.inc"
 
-char Lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
+char Lower(char c) {
+  return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+}
 
 // The encoding an XML declaration at the front names (`<?xml version="1.0"
 // encoding="windows-1253"?>`), if it is a single-byte one fbmp reads.
@@ -202,18 +204,30 @@ std::optional<Encoding> XmlDeclared(std::string_view head) {
     Encoding encoding;
   };
   static constexpr Named kNames[] = {
-      {"windows1250", Encoding::kWindows1250}, {"cp1250", Encoding::kWindows1250},
-      {"windows1251", Encoding::kWindows1251}, {"cp1251", Encoding::kWindows1251},
-      {"windows1252", Encoding::kWindows1252}, {"cp1252", Encoding::kWindows1252},
-      {"windows1253", Encoding::kWindows1253}, {"cp1253", Encoding::kWindows1253},
-      {"windows1254", Encoding::kWindows1254}, {"cp1254", Encoding::kWindows1254},
-      {"windows1255", Encoding::kWindows1255}, {"cp1255", Encoding::kWindows1255},
-      {"windows1256", Encoding::kWindows1256}, {"cp1256", Encoding::kWindows1256},
-      {"windows1257", Encoding::kWindows1257}, {"cp1257", Encoding::kWindows1257},
-      {"windows1258", Encoding::kWindows1258}, {"cp1258", Encoding::kWindows1258},
-      {"iso88591", Encoding::kIso8859_1},      {"latin1", Encoding::kIso8859_1},
-      {"iso88592", Encoding::kIso8859_2},      {"latin2", Encoding::kIso8859_2},
-      {"iso88597", Encoding::kIso8859_7},      {"iso885915", Encoding::kIso8859_15},
+      {"windows1250", Encoding::kWindows1250},
+      {"cp1250", Encoding::kWindows1250},
+      {"windows1251", Encoding::kWindows1251},
+      {"cp1251", Encoding::kWindows1251},
+      {"windows1252", Encoding::kWindows1252},
+      {"cp1252", Encoding::kWindows1252},
+      {"windows1253", Encoding::kWindows1253},
+      {"cp1253", Encoding::kWindows1253},
+      {"windows1254", Encoding::kWindows1254},
+      {"cp1254", Encoding::kWindows1254},
+      {"windows1255", Encoding::kWindows1255},
+      {"cp1255", Encoding::kWindows1255},
+      {"windows1256", Encoding::kWindows1256},
+      {"cp1256", Encoding::kWindows1256},
+      {"windows1257", Encoding::kWindows1257},
+      {"cp1257", Encoding::kWindows1257},
+      {"windows1258", Encoding::kWindows1258},
+      {"cp1258", Encoding::kWindows1258},
+      {"iso88591", Encoding::kIso8859_1},
+      {"latin1", Encoding::kIso8859_1},
+      {"iso88592", Encoding::kIso8859_2},
+      {"latin2", Encoding::kIso8859_2},
+      {"iso88597", Encoding::kIso8859_7},
+      {"iso885915", Encoding::kIso8859_15},
       {"latin9", Encoding::kIso8859_15},
   };
   for (const Named& n : kNames) {
@@ -224,20 +238,34 @@ std::optional<Encoding> XmlDeclared(std::string_view head) {
 
 const uint16_t* HighHalf(Encoding e) {
   switch (e) {
-    case Encoding::kWindows1250: return kWindows1250;
-    case Encoding::kWindows1251: return kWindows1251;
-    case Encoding::kWindows1252: return kWindows1252;
-    case Encoding::kWindows1253: return kWindows1253;
-    case Encoding::kWindows1254: return kWindows1254;
-    case Encoding::kWindows1255: return kWindows1255;
-    case Encoding::kWindows1256: return kWindows1256;
-    case Encoding::kWindows1257: return kWindows1257;
-    case Encoding::kWindows1258: return kWindows1258;
-    case Encoding::kIso8859_1: return kIso8859_1;
-    case Encoding::kIso8859_2: return kIso8859_2;
-    case Encoding::kIso8859_7: return kIso8859_7;
-    case Encoding::kIso8859_15: return kIso8859_15;
-    default: return nullptr;
+    case Encoding::kWindows1250:
+      return kWindows1250;
+    case Encoding::kWindows1251:
+      return kWindows1251;
+    case Encoding::kWindows1252:
+      return kWindows1252;
+    case Encoding::kWindows1253:
+      return kWindows1253;
+    case Encoding::kWindows1254:
+      return kWindows1254;
+    case Encoding::kWindows1255:
+      return kWindows1255;
+    case Encoding::kWindows1256:
+      return kWindows1256;
+    case Encoding::kWindows1257:
+      return kWindows1257;
+    case Encoding::kWindows1258:
+      return kWindows1258;
+    case Encoding::kIso8859_1:
+      return kIso8859_1;
+    case Encoding::kIso8859_2:
+      return kIso8859_2;
+    case Encoding::kIso8859_7:
+      return kIso8859_7;
+    case Encoding::kIso8859_15:
+      return kIso8859_15;
+    default:
+      return nullptr;
   }
 }
 

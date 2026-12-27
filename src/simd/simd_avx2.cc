@@ -14,11 +14,7 @@
 #include <algorithm>
 #include <bit>
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#define FBMP_AVX2_TARGET
-#else
 #define FBMP_AVX2_TARGET __attribute__((target("avx2,bmi")))
-#endif
 
 namespace fbmp::internal::avx2 {
 

@@ -25,7 +25,7 @@ public static class FbmpLibrary
 
     /// <summary>The library's file name on this platform, such as libfbmp.dylib.</summary>
     public static string FileName { get; } =
-        OperatingSystem.IsWindows() ? "fbmp.dll" : OperatingSystem.IsMacOS() ? "libfbmp.dylib" : "libfbmp.so";
+        OperatingSystem.IsMacOS() ? "libfbmp.dylib" : "libfbmp.so";
 
     internal static void Register()
     {
@@ -53,7 +53,7 @@ public static class FbmpLibrary
 
     private static string GetRuntimeIdentifier()
     {
-        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        string os = OperatingSystem.IsMacOS() ? "osx" : "linux";
         string arch = RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.X64 => "x64",

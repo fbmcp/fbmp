@@ -75,25 +75,55 @@ Result<TimeLayout> TimeLayout::Compile(std::string_view layout) {
     }
     if (++i == layout.size()) return Status(StatusCode::kInvalidArgument);
     switch (layout[i]) {
-      case 'Y': add(Field::kYear); break;
-      case 'y': add(Field::kYear2); break;
-      case 'm': add(Field::kMonth); break;
+      case 'Y':
+        add(Field::kYear);
+        break;
+      case 'y':
+        add(Field::kYear2);
+        break;
+      case 'm':
+        add(Field::kMonth);
+        break;
       case 'd':
-      case 'e': add(Field::kDay); break;
-      case 'H': add(Field::kHour); break;
-      case 'I': add(Field::kHour12); break;
-      case 'p': add(Field::kMeridiem); break;
-      case 'M': add(Field::kMinute); break;
-      case 'S': add(Field::kSecond); break;
-      case 'f': add(Field::kFraction); break;
+      case 'e':
+        add(Field::kDay);
+        break;
+      case 'H':
+        add(Field::kHour);
+        break;
+      case 'I':
+        add(Field::kHour12);
+        break;
+      case 'p':
+        add(Field::kMeridiem);
+        break;
+      case 'M':
+        add(Field::kMinute);
+        break;
+      case 'S':
+        add(Field::kSecond);
+        break;
+      case 'f':
+        add(Field::kFraction);
+        break;
       case 'b':
       case 'B':
-      case 'h': add(Field::kMonthName); break;
+      case 'h':
+        add(Field::kMonthName);
+        break;
       case 'a':
-      case 'A': add(Field::kWeekdayName); break;
-      case 'z': add(Field::kZone); break;
-      case 'Z': add(Field::kZoneName); break;
-      case 's': add(Field::kEpoch); break;
+      case 'A':
+        add(Field::kWeekdayName);
+        break;
+      case 'z':
+        add(Field::kZone);
+        break;
+      case 'Z':
+        add(Field::kZoneName);
+        break;
+      case 's':
+        add(Field::kEpoch);
+        break;
       case 'F':
         add(Field::kYear);
         t.push_back({Field::kLiteral, '-'});
@@ -115,8 +145,11 @@ Result<TimeLayout> TimeLayout::Compile(std::string_view layout) {
         t.push_back({Field::kLiteral, '/'});
         add(Field::kYear2);
         break;
-      case '%': t.push_back({Field::kLiteral, '%'}); break;
-      default: return Status(StatusCode::kInvalidArgument);
+      case '%':
+        t.push_back({Field::kLiteral, '%'});
+        break;
+      default:
+        return Status(StatusCode::kInvalidArgument);
     }
   }
   if (t.empty()) return Status(StatusCode::kInvalidArgument);
@@ -210,9 +243,8 @@ bool TimeLayout::Parse(std::string_view text, int default_year,
       case Field::kZoneName: {
         if (p < end && (*p == 'Z' || *p == 'z')) {
           ++p;
-        } else if (end - p >= 3 &&
-                   ((std::string_view(p, 3) == "UTC") ||
-                    (std::string_view(p, 3) == "GMT"))) {
+        } else if (end - p >= 3 && ((std::string_view(p, 3) == "UTC") ||
+                                    (std::string_view(p, 3) == "GMT"))) {
           p += 3;
         } else {
           return false;
@@ -300,7 +332,8 @@ Result<TimeReader> TimeReader::Make(const TimeOptions& o,
                                     std::string_view format) {
   TimeReader r;
   r.order_ = o.order;
-  const std::string_view f = format.empty() ? std::string_view(o.format) : format;
+  const std::string_view f =
+      format.empty() ? std::string_view(o.format) : format;
   if (f.find('%') != std::string_view::npos) {
     Result<TimeLayout> layout = TimeLayout::Compile(f);
     if (!layout.ok()) return layout.status();
@@ -319,9 +352,9 @@ Result<TimeReader> TimeReader::Make(const TimeOptions& o,
 bool TimeReader::Read(std::string_view text, int default_year,
                       ParsedTime* out) const {
   if (layout_) return Zone(layout_->Parse(text, default_year, out), out);
-  return Zone(internal::ParseTimeOrdered(text, format_, order_, default_year,
-                                         out),
-              out);
+  return Zone(
+      internal::ParseTimeOrdered(text, format_, order_, default_year, out),
+      out);
 }
 
 bool TimeReader::Read(std::string_view text, TimeFormat format,

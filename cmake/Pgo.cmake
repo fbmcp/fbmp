@@ -20,7 +20,7 @@ function(fbmp_add_pgo_train)
   if(NOT TARGET fbmp_bench)
     message(FATAL_ERROR "FBMP_PGO=generate needs FBMP_BUILD_BENCH=ON")
   endif()
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # The merger must come from the same LLVM as the compiler.
     get_filename_component(compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
     find_program(FBMP_LLVM_PROFDATA NAMES llvm-profdata
@@ -44,7 +44,7 @@ function(fbmp_add_pgo_train)
       USES_TERMINAL
       COMMENT "Training run for PGO: the benchmark harness")
   else()
-    # GCC writes .gcda files and MSVC .pgc files as the program exits; the
+    # GCC writes .gcda files as the program exits; the
     # use build reads them directly.
     add_custom_target(pgo-train
       COMMAND $<TARGET_FILE:fbmp_bench> 64
@@ -64,7 +64,7 @@ if(NOT FBMP_SANITIZE STREQUAL "" OR FBMP_BUILD_FUZZERS)
   message(FATAL_ERROR "FBMP_PGO does not mix with sanitizers or fuzzers")
 endif()
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   # Clang's own (front-end) instrumentation: its profiles survive small
   # source changes better than GCC-style ones.
   if(FBMP_PGO STREQUAL "generate")
@@ -75,7 +75,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
       message(FATAL_ERROR "No profile at ${FBMP_PGO_PROFILE}: build the "
                           "pgo-train target of the pgo-gen preset first")
     endif()
-    # Code the training run never reaches (Windows paths, error cases) has
+    # Code the training run never reaches (error cases) has
     # no profile; that is expected, so those warnings stay off.
     add_compile_options(-fprofile-instr-use=${FBMP_PGO_PROFILE}
                         -Wno-profile-instr-unprofiled
@@ -90,14 +90,6 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   else()
     add_compile_options(-fprofile-use=${FBMP_PGO_DIR}/gcda
                         -fprofile-partial-training -Wno-missing-profile)
-  endif()
-elseif(MSVC)
-  # MSVC profiles need whole-program optimisation; /GL is added for the
-  # library by FBMP_LTO, the linker flags here.
-  if(FBMP_PGO STREQUAL "generate")
-    add_link_options(/LTCG /GENPROFILE:PGD=${FBMP_PGO_PROFILE})
-  else()
-    add_link_options(/LTCG /USEPROFILE:PGD=${FBMP_PGO_PROFILE})
   endif()
 else()
   message(FATAL_ERROR "FBMP_PGO is not supported with ${CMAKE_CXX_COMPILER_ID}")

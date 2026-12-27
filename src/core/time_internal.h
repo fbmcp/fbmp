@@ -16,8 +16,8 @@
 namespace fbmp::internal {
 
 // ParseTime with a date order for the written dates that kAuto accepts.
-bool ParseTimeOrdered(std::string_view text, TimeFormat format,
-                      DateOrder order, int default_year, ParsedTime* out);
+bool ParseTimeOrdered(std::string_view text, TimeFormat format, DateOrder order,
+                      int default_year, ParsedTime* out);
 
 // A fraction after '.' or ',' at p: adds nanoseconds, returns bytes used.
 size_t ParseFraction(const char* p, const char* end, int64_t* ns);

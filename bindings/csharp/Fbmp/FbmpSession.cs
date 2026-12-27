@@ -45,25 +45,25 @@ public sealed record FbmpInputDesc
 
     public static FbmpInputDesc FromRanges(
         string archivePath, IReadOnlyList<(ulong Offset, ulong Length)> ranges, ulong sourceId = 0) => new()
-    {
-        Kind = FbmpInputKind.Ranges,
-        Path = archivePath,
-        Ranges = ranges,
-        SourceId = sourceId,
-    };
+        {
+            Kind = FbmpInputKind.Ranges,
+            Path = archivePath,
+            Ranges = ranges,
+            SourceId = sourceId,
+        };
 
     public static FbmpInputDesc Compressed(
         string archivePath, ulong offset, ulong length, FbmpCodec codec, ulong uncompressedSize, uint crc32, ulong sourceId = 0) => new()
-    {
-        Kind = FbmpInputKind.Compressed,
-        Path = archivePath,
-        Offset = offset,
-        Length = length,
-        Codec = codec,
-        UncompressedSize = uncompressedSize,
-        Crc32 = crc32,
-        SourceId = sourceId,
-    };
+        {
+            Kind = FbmpInputKind.Compressed,
+            Path = archivePath,
+            Offset = offset,
+            Length = length,
+            Codec = codec,
+            UncompressedSize = uncompressedSize,
+            Crc32 = crc32,
+            SourceId = sourceId,
+        };
 }
 
 /// <summary>

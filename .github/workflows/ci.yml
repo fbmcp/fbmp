@@ -1,8 +1,8 @@
 # Author: Ioannis Brant-Ioannidis
 
-# Style, the test suite in release and under both sanitizers, the Windows
-# builds, a short fuzz run that keeps its corpus between runs, and the release
-# packages (uploaded as dist-<platform> artifacts).
+# Style, the test suite in release and under both sanitizers, a
+# short fuzz run that keeps its corpus between runs, and the release packages
+# (uploaded as dist-<platform> artifacts).
 #
 # It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed.
 # Nothing else starts it.
@@ -24,14 +24,26 @@ env:
   FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/lint.sh
+
   style:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - name: Install LLVM (clang-format, clang-tidy) and PCRE2
+      - name: Install LLVM (clang-tidy) and PCRE2
         run: brew install llvm pcre2
       - run: cmake --preset release
-      - run: cmake --build --preset release --target format-check
       - run: cmake --build --preset release --target lint
 
   macos:
@@ -114,20 +126,6 @@ jobs:
           FBMP_LIBRARY="$PWD/build/release/libfbmp.so"
           dotnet run --project examples/csharp -c Release
 
-  windows:
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [windows-msvc, windows-clang-cl]
-    steps:
-      - uses: actions/checkout@v5
-      - run: >-
-          cmake --preset ${{ matrix.preset }}
-          -DFBMP_EXTRA_PARSERS=parsers/contrib/example_kv
-      - run: cmake --build --preset ${{ matrix.preset }} --parallel
-      - run: ctest --preset ${{ matrix.preset }} -j 4
-
   # Linux: GitHub's macOS runners are scarce, and Ubuntu's clang ships the
   # libFuzzer runtime (libclang-rt-18-dev).
   fuzz:
@@ -172,9 +170,9 @@ jobs:
           name: fuzz-crash-${{ matrix.target }}
           path: artifacts/
 
-  # The release build, packaged as fbmp-X.Y.Z-<platform>.tar.gz (.zip on Windows).
+  # The release build, packaged as fbmp-X.Y.Z-<platform>.tar.gz.
   package:
-    needs: [style, macos, linux, windows, fuzz]
+    needs: [style, macos, linux, fuzz]
     strategy:
       fail-fast: true
       matrix:
@@ -188,9 +186,6 @@ jobs:
           - os: ubuntu-24.04-arm
             preset: release
             platform: linux-arm64
-          - os: windows-2022
-            preset: windows-msvc
-            platform: windows-x64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -200,17 +195,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # A static PCRE2, so the packages need no PCRE2 installed. The Windows
-      # triplet uses the DLL C runtime (/MD), like fbmp itself.
+      # A static PCRE2, so the packages need no PCRE2 installed.
       - name: Install PCRE2
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            vcpkg install pcre2:x64-windows-static-md
-            root="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md"
-            inc="$root/include"
-            lib=$(ls "$root"/lib/pcre2-8*.lib | head -n 1)
-            licence="$root/share/pcre2/copyright"
-          elif [ "$RUNNER_OS" = "Linux" ]; then
+          if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get update && sudo apt-get install -y libpcre2-dev
             arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
             inc="/usr/include"
@@ -253,11 +241,7 @@ jobs:
           node scripts/sign-manifest.mjs --dir "$name" --product fbmp --version "${VERSION}"
           node scripts/verify-manifest.mjs --dir "$name" --product fbmp
           mkdir -p dist
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a -tzip "dist/$name.zip" "$name" > /dev/null
-          else
-            tar -czf "dist/$name.tar.gz" "$name"
-          fi
+          tar -czf "dist/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v5
         with:
           name: dist-${{ matrix.platform }}

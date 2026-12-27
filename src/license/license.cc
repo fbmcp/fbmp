@@ -17,9 +17,7 @@
 
 #include "src/license/ed25519_verify.h"
 
-#if defined(_WIN32)
-#include <windows.h>
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
 #include <dlfcn.h>
 
 #include <mach-o/dyld.h>
@@ -564,25 +562,6 @@ std::vector<std::filesystem::path> DefaultCandidatePaths() {
   const std::string lic_name = FBMP_OBF(0x3101ULL, "fbmp.lic");
   paths.emplace_back(lic_name);
 
-#if defined(_WIN32)
-  HMODULE mod = nullptr;
-  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                         reinterpret_cast<LPCWSTR>(&DefaultCandidatePaths),
-                         &mod)) {
-    wchar_t buf[MAX_PATH];
-    DWORD len = GetModuleFileNameW(mod, buf, MAX_PATH);
-    if (len > 0 && len < MAX_PATH) {
-      paths.push_back(std::filesystem::path(buf).parent_path() / lic_name);
-    }
-  }
-  const std::string pd_env = FBMP_OBF(0x3102ULL, "ProgramData");
-  if (const char* pd = std::getenv(pd_env.c_str());
-      pd != nullptr && *pd != '\0') {
-    const std::string vendor_dir = FBMP_OBF(0x3103ULL, "fbm");
-    paths.push_back(std::filesystem::path(pd) / vendor_dir / lic_name);
-  }
-#else
   Dl_info dl{};
   if (dladdr(reinterpret_cast<const void*>(&DefaultCandidatePaths), &dl) != 0 &&
       dl.dli_fname != nullptr) {
@@ -597,7 +576,6 @@ std::vector<std::filesystem::path> DefaultCandidatePaths() {
   }
 #endif
   paths.emplace_back(FBMP_OBF(0x3104ULL, "/etc/fbm/fbmp.lic"));
-#endif
   return paths;
 }
 

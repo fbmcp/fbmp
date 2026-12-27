@@ -24,9 +24,9 @@ When a `Context` is created, `fbmp` searches for a license in this exact order (
 4. `FBMP_LICENSE_FILE` environment variable (file path, up to `16,384` bytes)
 5. Default candidate file paths (`fbmp.lic`, up to `16,384` bytes):
    - `./fbmp.lic` (current working directory)
-   - Directory containing the loaded `libfbmp` module (`GetModuleFileNameW` on Windows, `dladdr` on POSIX)
+   - Directory containing the loaded `libfbmp` module (`dladdr`)
    - Directory containing the host executable (`_NSGetExecutablePath`, macOS only)
-   - `%ProgramData%\fbm\fbmp.lic` (Windows) or `/etc/fbm/fbmp.lic` (POSIX)
+   - `/etc/fbm/fbmp.lic`
 
 ## License States and Clock-Skew Protection
 

@@ -71,9 +71,9 @@ TEST(AnyTimeTest, ZonesAndFractions) {
 
 TEST(AnyTimeTest, StopsWhereTheTimeEnds) {
   size_t used = 0;
-  EXPECT_EQ(Any("13/07/2023 10:53 INFO started", DateOrder::kAuto, nullptr,
-                &used),
-            At(2023, 7, 13, 10, 53));
+  EXPECT_EQ(
+      Any("13/07/2023 10:53 INFO started", DateOrder::kAuto, nullptr, &used),
+      At(2023, 7, 13, 10, 53));
   EXPECT_EQ(used, 16u);
   EXPECT_EQ(Any("13/07/2023 PMS ready", DateOrder::kAuto, nullptr, &used),
             At(2023, 7, 13));
@@ -166,8 +166,7 @@ TEST(TimeZoneTest, NamedZones) {
 
   const TimeZone sydney = Named("Australia/Sydney");
   EXPECT_EQ(sydney.LocalToUtc(At(2023, 7, 3, 10, 53)), At(2023, 7, 3, 0, 53));
-  EXPECT_EQ(sydney.LocalToUtc(At(2023, 12, 1, 10, 0)),
-            At(2023, 11, 30, 23, 0));
+  EXPECT_EQ(sydney.LocalToUtc(At(2023, 12, 1, 10, 0)), At(2023, 11, 30, 23, 0));
   EXPECT_EQ(sydney.LocalToUtc(At(2060, 1, 1, 12, 0)), At(2060, 1, 1, 1, 0));
 
   const TimeZone ny = Named("America/New_York");

@@ -67,8 +67,7 @@ class FBMP_API TimeLayout {
 // A time zone: UTC, a fixed offset ("+10:00", "-0330", "UTC+2") or an IANA
 // name ("Europe/Lisbon"). Names are read from the system's zoneinfo files
 // ($TZDIR, /usr/share/zoneinfo, /usr/lib/zoneinfo, /usr/share/lib/zoneinfo),
-// so they need the tz database installed. Windows has none: set TZDIR to a
-// copy of it there, or use a fixed offset.
+// so they need the tz database installed.
 class FBMP_API TimeZone {
  public:
   TimeZone();  // UTC.

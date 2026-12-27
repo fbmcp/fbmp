@@ -24,10 +24,10 @@ namespace {
 struct Step {
   enum class Kind : uint8_t { kLiteral, kSpace, kTime, kField };
   Kind kind = Kind::kLiteral;
-  std::string literal;                  // kLiteral.
-  TimeReader time;                      // kTime.
-  std::string attr;                     // kField: the attribute key.
-  bool skip = false;                    // kField: %{_}, not kept.
+  std::string literal;  // kLiteral.
+  TimeReader time;      // kTime.
+  std::string attr;     // kField: the attribute key.
+  bool skip = false;    // kField: %{_}, not kept.
   // How a kField ends: at the next literal, at a space, or at line end.
   enum class Until : uint8_t { kLiteral, kChar, kSpace, kEnd };
   Until until = Until::kEnd;

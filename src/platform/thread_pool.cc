@@ -22,8 +22,6 @@ thread_local int current_worker_index = 0;
 FBMP_ALWAYS_INLINE void CpuRelax() {
 #if defined(FBMP_ARCH_X64)
   _mm_pause();
-#elif defined(FBMP_ARCH_ARM64) && defined(_MSC_VER)
-  __yield();
 #elif defined(FBMP_ARCH_ARM64)
   __asm__ __volatile__("yield");
 #else

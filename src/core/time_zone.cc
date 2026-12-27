@@ -53,15 +53,15 @@ int64_t RuleDay(const RuleDate& r, int year) {
     case RuleDate::Kind::kJulian1: {
       // 1-365, February 29 never counted.
       int64_t day = jan1 + r.day - 1;
-      const bool leap =
-          (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+      const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
       if (leap && r.day >= 60) ++day;
       return day;
     }
     case RuleDate::Kind::kJulian0:
       return jan1 + r.day;
     case RuleDate::Kind::kMonthWeekDay: {
-      const int64_t first = DaysFromCivil(year, static_cast<unsigned>(r.month), 1);
+      const int64_t first =
+          DaysFromCivil(year, static_cast<unsigned>(r.month), 1);
       const int wd1 = static_cast<int>(((first + 4) % 7 + 7) % 7);  // 0 = Sun.
       int day = 1 + (r.weekday - wd1 + 7) % 7 + (r.week - 1) * 7;
       const int last = internal::DaysInMonth(year, r.month);
@@ -159,8 +159,8 @@ bool ParsePosixRule(std::string_view s, Rule* r) {
     r->end = {RuleDate::Kind::kMonthWeekDay, 11, 1, 0, 0, 7200};
     return true;
   }
-  if (*p++ != ',' || !PosixDate(p, end, &r->start) || p >= end ||
-      *p++ != ',' || !PosixDate(p, end, &r->end)) {
+  if (*p++ != ',' || !PosixDate(p, end, &r->start) || p >= end || *p++ != ',' ||
+      !PosixDate(p, end, &r->end)) {
     return false;
   }
   return p == end;
@@ -200,12 +200,12 @@ bool ReadFile(const std::string& path, std::string* out) {
 
 struct TimeZone::Data {
   bool fixed = true;
-  int32_t offset = 0;              // Fixed zones.
-  std::vector<int64_t> times;      // UTC seconds of each change.
-  std::vector<int32_t> offsets;    // The offset from each change on.
-  int32_t initial = 0;             // Before the first change.
+  int32_t offset = 0;            // Fixed zones.
+  std::vector<int64_t> times;    // UTC seconds of each change.
+  std::vector<int32_t> offsets;  // The offset from each change on.
+  int32_t initial = 0;           // Before the first change.
   bool has_rule = false;
-  Rule rule;                       // After the last change.
+  Rule rule;  // After the last change.
 
   int32_t At(int64_t utc) const {
     if (fixed) return offset;

@@ -82,12 +82,10 @@ struct Tree {
   std::vector<Node> nodes;
   std::vector<Attr> attrs;
   std::vector<std::vector<Piece>> pieces;  // Per node.
-  uint32_t error_at = kNone;  // Where reading stopped, or kNone.
+  uint32_t error_at = kNone;               // Where reading stopped, or kNone.
 };
 
-bool IsSpace(char c) {
-  return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-}
+bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
 bool IsNameEnd(char c) {
   return IsSpace(c) || c == '>' || c == '/' || c == '=' || c == '\0';
@@ -292,8 +290,8 @@ class XmlParser final : public Parser {
     }
     if (tree.error_at != kNone && !sink.stopped()) {
       // The rest of the document could not be read.
-      sink.Begin(doc.substr(tree.error_at), LineAt(doc, b.first_line,
-                                                   tree.error_at));
+      sink.Begin(doc.substr(tree.error_at),
+                 LineAt(doc, b.first_line, tree.error_at));
       sink.CommitMalformed();
     }
     if (b.newlines_out != nullptr && !sink.stopped()) {
@@ -331,8 +329,8 @@ class XmlParser final : public Parser {
     uint32_t open = kNone;
     bool seen_root = false;
     auto line_of = [&](size_t at) {
-      line += static_cast<uint64_t>(
-          std::count(base + line_at, base + at, '\n'));
+      line +=
+          static_cast<uint64_t>(std::count(base + line_at, base + at, '\n'));
       line_at = at;
       return line;
     };
@@ -344,7 +342,8 @@ class XmlParser final : public Parser {
                                          cdata});
     };
     while (p < n) {
-      const char* lt = static_cast<const char*>(std::memchr(base + p, '<', n - p));
+      const char* lt =
+          static_cast<const char*>(std::memchr(base + p, '<', n - p));
       const size_t at = lt == nullptr ? n : static_cast<size_t>(lt - base);
       if (at > p) {
         if (open != kNone) {
@@ -397,8 +396,7 @@ class XmlParser final : public Parser {
       while (q < n && !IsNameEnd(base[q])) ++q;
       const std::string_view qname = doc.substr(p + 1, q - p - 1);
       if (qname.empty() || qname.size() > kMaxName) return fail(p);
-      const uint32_t depth =
-          open == kNone ? 1 : tree->nodes[open].depth + 1;
+      const uint32_t depth = open == kNone ? 1 : tree->nodes[open].depth + 1;
       if (depth > static_cast<uint32_t>(o_.max_depth)) return fail(p);
       const std::string_view local = LocalName(qname);
       Node node;
@@ -448,8 +446,7 @@ class XmlParser final : public Parser {
           tree->attrs.push_back(
               Attr{static_cast<uint32_t>(alocal.data() - base),
                    static_cast<uint32_t>(alocal.size()),
-                   static_cast<uint32_t>(q),
-                   static_cast<uint32_t>(vend - q)});
+                   static_cast<uint32_t>(q), static_cast<uint32_t>(vend - q)});
           ++node.attr_count;
         }
         q = vend + 1;
@@ -550,7 +547,8 @@ class XmlParser final : public Parser {
           st.Intern(prefix.empty() ? std::string(name) : prefix);
       Put(key, text, owned, b, timed, sink);
     }
-    for (uint32_t c = n.first_child; c != kNone; c = tree.nodes[c].next_sibling) {
+    for (uint32_t c = n.first_child; c != kNone;
+         c = tree.nodes[c].next_sibling) {
       const Node& child = tree.nodes[c];
       if (skip_path && child.on_path) continue;
       const std::string_view cname = doc.substr(child.name_off, child.name_len);
@@ -561,8 +559,8 @@ class XmlParser final : public Parser {
     }
   }
 
-  void Emit(std::string_view doc, const Tree& tree, uint32_t id,
-            const Block& b, XmlInputState& st, RecordSink& sink) const {
+  void Emit(std::string_view doc, const Tree& tree, uint32_t id, const Block& b,
+            XmlInputState& st, RecordSink& sink) const {
     const Node& r = tree.nodes[id];
     sink.Begin(doc.substr(r.begin, r.end - r.begin), r.line);
     bool timed = false;
@@ -579,8 +577,9 @@ class XmlParser final : public Parser {
           // Keyed under the ancestor's name ("Reservation.Total"), so they
           // never collide with the record's own fields.
           const Node& an = tree.nodes[a];
-          Fields(doc, tree, a, std::string(doc.substr(an.name_off, an.name_len)),
-                 true, b, st, &timed, sink);
+          Fields(doc, tree, a,
+                 std::string(doc.substr(an.name_off, an.name_len)), true, b, st,
+                 &timed, sink);
         }
       }
     }

@@ -111,8 +111,7 @@ class LogfmtParser final : public LineParser<LogfmtParser> {
     switch (slot) {
       case Slot::kTime: {
         ParsedTime t;
-        if (sink.wants_time() &&
-            time_.Read(value, b.spec->default_year, &t)) {
+        if (sink.wants_time() && time_.Read(value, b.spec->default_year, &t)) {
           sink.SetTime(t.ns, t.flags);
         }
         return;

@@ -4,6 +4,7 @@
 // budget, the window size and the default max_input_bytes it gives.
 
 #include <gtest/gtest.h>
+#include <sys/resource.h>
 
 #include <atomic>
 #include <cstring>
@@ -16,10 +17,6 @@
 #include "src/platform/cpu.h"
 #include "src/platform/cpu_governor.h"
 #include "src/platform/thread_pool.h"
-
-#if !defined(_WIN32)
-#include <sys/resource.h>
-#endif
 
 namespace fbmp {
 namespace {
@@ -220,7 +217,6 @@ TEST(CpuGovernorTest, OnlyWhenNeeded) {
   EXPECT_TRUE(internal::ThreadPool(4, 3.6).governed());
 }
 
-#if !defined(_WIN32)
 double ProcessCpuSeconds() {
   rusage u{};
   getrusage(RUSAGE_SELF, &u);
@@ -253,7 +249,6 @@ TEST(CpuGovernorTest, CapsMeasuredCpu) {
   EXPECT_LE(busy, kCores * 1.1) << "wall " << wall;
   EXPECT_GE(busy, kCores * 0.7) << "wall " << wall;  // Not starved either.
 }
-#endif
 
 // A CPU limit changes only the speed, never the records.
 TEST(CpuGovernorTest, SameRecordsUnderLimit) {

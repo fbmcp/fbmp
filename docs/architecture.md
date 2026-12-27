@@ -1,6 +1,6 @@
 # Internal Architecture
 
-`fbmp` is structured as a layered C++20 library compiled without exceptions or RTTI (`-fno-exceptions -fno-rtti` on Unix; `/EHs-c- /GR-` on MSVC). All object files are compiled once into an `OBJECT` target (`fbmp_objects`) and linked into both the static library (`fbmp` / `fbmp_static` on Windows) and the shared library (`fbmp_shared`, output name `fbmp`, version `4.0.0`, SOVERSION `4`).
+`fbmp` is structured as a layered C++20 library compiled without exceptions or RTTI (`-fno-exceptions -fno-rtti`). All object files are compiled once into an `OBJECT` target (`fbmp_objects`) and linked into both the static library (`fbmp`) and the shared library (`fbmp_shared`, output name `fbmp`, version `4.0.0`, SOVERSION `4`).
 
 ## High-Level Pipeline
 
@@ -41,7 +41,7 @@ Client (C++ / C ABI / C# P/Invoke)
 
 - **Built-in parsers (`src/parsers/builtin_list.cc`)**: An explicit `constexpr` array (`kBuiltinParsers`) registers `lines`, `pattern`, `jsonl`, `syslog`, `logfmt`, `csv`, and `xml`. Explicit registration prevents linkers from stripping unreferenced translation units from static libraries.
 - **Compile-time extra parsers (`cmake/ExtraParsers.cmake`)**: Setting `-DFBMP_EXTRA_PARSERS=<folder1;folder2>` includes each folder's `parser.cmake`, which calls `fbmp_add_parser(NAME ... FACTORY ... HEADER ... SOURCES ...)`. CMake appends the sources to `FBMP_SOURCES` and generates `${PROJECT_BINARY_DIR}/generated/fbmp_extra_parser_headers.inc` and `fbmp_extra_parser_entries.inc`, which `src/parsers/builtin_list.cc` includes directly.
-- **Runtime plugins (`src/plugin/plugin_loader.cc`, `src/plugin/c_parser.cc`)**: `Registry::LoadPlugin` opens a shared library via `DynamicLibrary` (`dlopen` on POSIX, `LoadLibraryW` on Windows), resolves `fbmp_plugin_init` and optional `fbmp_plugin_abi_version` (checking `FBMP_PLUGIN_ABI_VERSION == 1`), and passes a `fbmp_host_api` table (`register_parser`, `parse_time`, `parse_uint64`) and a staging `fbmp_registrar`. Registration is all-or-nothing via `Registry::RegisterAll`. Each registered `CParserType` holds a `std::shared_ptr<const void>` reference to the `DynamicLibrary`, keeping the shared object loaded until the parser is unregistered and all active sessions using it are destroyed.
+- **Runtime plugins (`src/plugin/plugin_loader.cc`, `src/plugin/c_parser.cc`)**: `Registry::LoadPlugin` opens a shared library via `DynamicLibrary` (`dlopen`), resolves `fbmp_plugin_init` and optional `fbmp_plugin_abi_version` (checking `FBMP_PLUGIN_ABI_VERSION == 1`), and passes a `fbmp_host_api` table (`register_parser`, `parse_time`, `parse_uint64`) and a staging `fbmp_registrar`. Registration is all-or-nothing via `Registry::RegisterAll`. Each registered `CParserType` holds a `std::shared_ptr<const void>` reference to the `DynamicLibrary`, keeping the shared object loaded until the parser is unregistered and all active sessions using it are destroyed.
 
 ### Columnar Record Storage and Sink (`include/fbmp/record.h`, `src/engine/sink.cc`)
 
@@ -97,11 +97,11 @@ The C# binding (`bindings/csharp/Fbmp/Fbmp.csproj`, `net8.0`, `<IsAotCompatible>
 
 - `src/license/ed25519_verify.cc` implements self-contained Ed25519 signature verification and SHA-512.
 - `src/license/pubkeys.generated.h` holds the compiled-in production public keys (`kProductionPublicKeys`), which are XOR-masked at compile time (`BuildMaskedKeys`) using a seed derived from `FBMP_BUILD_EPOCH`.
-- `src/license/license.cc` and `src/license/ed25519_verify.cc` are compiled with `FBMP_OBFUSCATE_FLAGS` (`-O3 -fomit-frame-pointer -ffunction-sections -fdata-sections` and `-fno-semantic-interposition` on Linux; `/Oi /Ob1` on MSVC).
+- `src/license/license.cc` and `src/license/ed25519_verify.cc` are compiled with `FBMP_OBFUSCATE_FLAGS` (`-O3 -fomit-frame-pointer -ffunction-sections -fdata-sections` and `-fno-semantic-interposition` on Linux).
 - `fbmp_attest` runs a positive and negative Ed25519 self-test on masked test vectors, then returns `SHA-512("FBMATTEST1|fbmp|" || version || "|" || nonce[32] || pubkey[32])`.
 
 ### Build Hardening, LTO, and PGO (`cmake/`)
 
-- **Hardening (`cmake/FbmpHardening.cmake`, `FBMP_HARDEN=ON`)**: Enabled by default outside sanitizer and fuzzer builds. Applies `-fstack-protector-strong`, `-fstack-clash-protection` (when supported), `-D_FORTIFY_SOURCE=2` and `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` on Linux, and `/GS /guard:cf` with `/guard:cf /DYNAMICBASE /NXCOMPAT` on MSVC.
-- **LTO (`FBMP_LTO=ON`)**: Enables `INTERPROCEDURAL_OPTIMIZATION` for `Release` and `RelWithDebInfo` when supported and no sanitizer is active. Release link flags strip symbols and dead-strip unused sections (`-Wl,-s -Wl,--gc-sections` on Linux, `-Wl,-x -Wl,-S -Wl,-dead_strip` on macOS, `/DEBUG:NONE /OPT:REF /OPT:ICF` on MSVC).
+- **Hardening (`cmake/FbmpHardening.cmake`, `FBMP_HARDEN=ON`)**: Enabled by default outside sanitizer and fuzzer builds. Applies `-fstack-protector-strong`, `-fstack-clash-protection` (when supported), and `-D_FORTIFY_SOURCE=2` and `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` on Linux.
+- **LTO (`FBMP_LTO=ON`)**: Enables `INTERPROCEDURAL_OPTIMIZATION` for `Release` and `RelWithDebInfo` when supported and no sanitizer is active. Release link flags strip symbols and dead-strip unused sections (`-Wl,-s -Wl,--gc-sections` on Linux, `-Wl,-x -Wl,-S -Wl,-dead_strip` on macOS).
 - **PGO (`cmake/Pgo.cmake`)**: `FBMP_PGO=generate` instruments the library and vendored `libdeflate`, and adds the `pgo-train` custom target running `fbmp_bench 64` (merging `.profraw` via `llvm-profdata` on Clang). `FBMP_PGO=use` consumes the merged profile (`fbmp.profdata`, `.gcda`, or `.pgd`).

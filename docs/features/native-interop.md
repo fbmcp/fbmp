@@ -4,7 +4,7 @@
 
 ## C11 ABI (`include/fbmp/fbmp_c.h`, `include/fbmp/types_c.h`)
 
-All C functions are exported with `FBMP_API` (`__declspec(dllexport)`/`dllimport` on Windows, `visibility("default")` on POSIX) and use opaque handle types:
+All C functions are exported with `FBMP_API` (`visibility("default")`) and use opaque handle types:
 
 - `fbmp_context`: `fbmp_context_create`, `fbmp_context_options_init`, `fbmp_context_create_with`, `fbmp_context_threads`, `fbmp_context_memory_budget`, `fbmp_context_max_cpu_percent`, `fbmp_context_license_info`, `fbmp_context_destroy`.
 - `fbmp_filter`: `fbmp_filter_all`, `fbmp_filter_none`, `fbmp_filter_time_range`, `fbmp_filter_text`, `fbmp_filter_attribute`, `fbmp_filter_regex`, `fbmp_filter_and`, `fbmp_filter_or`, `fbmp_filter_not`, `fbmp_filter_destroy`.
@@ -38,7 +38,7 @@ Strings returned in `fbmp_str` and `fbmp_batch_view` are not NUL-terminated; cal
 
 - `FbmpLibrary`: Registers a `NativeLibrary.SetDllImportResolver` for `"fbmp"`. Resolution order:
   1. `FBMP_LIBRARY` environment variable (fails immediately if set and unloadable, rather than silently falling back).
-  2. `<AppContext.BaseDirectory>/runtimes/<rid>/native/<file>` where `<rid>` is `win-x64`, `osx-arm64`, `linux-x64`, `linux-arm64`, etc., and `<file>` is `fbmp.dll`, `libfbmp.dylib`, or `libfbmp.so`.
+  2. `<AppContext.BaseDirectory>/runtimes/<rid>/native/<file>` where `<rid>` is `osx-arm64`, `linux-x64`, `linux-arm64`, etc., and `<file>` is `libfbmp.dylib` or `libfbmp.so`.
   3. Standard .NET native library search paths.
 - `FbmpContext` / `FbmpContextOptions`: Safe wrapper over `fbmp_context*`, exposing resolved `Threads`, `MemoryBudget`, `MaxCpuPercent`, and `LicenseInfo`.
 - `FbmpFilter`: Managed builder over `fbmp_filter*`.

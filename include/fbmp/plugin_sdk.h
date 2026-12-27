@@ -1,6 +1,6 @@
 // Author: Ioannis Brant-Ioannidis
 
-// The C++ SDK for parser plugins: write a parser in its own .dll / .dylib /
+// The C++ SDK for parser plugins: write a parser in its own .dylib /
 // .so with the same LineParser<Impl> style as fbmp/parser.h.
 //
 // This header is all a plugin needs. It is header-only and sits on top of

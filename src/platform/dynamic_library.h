@@ -1,6 +1,6 @@
 // Author: Ioannis Brant-Ioannidis
 
-// Loading shared libraries (.dll / .dylib / .so) at run time.
+// Loading shared libraries (.dylib / .so) at run time.
 
 #ifndef FBMP_SRC_PLATFORM_DYNAMIC_LIBRARY_H_
 #define FBMP_SRC_PLATFORM_DYNAMIC_LIBRARY_H_
@@ -36,9 +36,9 @@ class DynamicLibrary {
   std::string path_;
 };
 
-// True if a file name ends like a shared library of this OS: ".dll" on
-// Windows, ".dylib" or ".so" on macOS (CMake MODULE libraries end in
-// ".so" there), ".so" elsewhere.
+// True if a file name ends like a shared library of this OS: ".dylib" or ".so"
+// on macOS (CMake MODULE libraries end in
+// ".so" there), ".so" on Linux.
 bool HasSharedLibrarySuffix(std::string_view file_name);
 
 }  // namespace fbmp::internal

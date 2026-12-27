@@ -33,7 +33,7 @@ Applications linking `fbmp` with the same C++20 compiler can implement `fbmp::Pa
 
 ## 3. Standalone Shared-Library Plugins (`fbmp/plugin.h` and `fbmp/plugin_sdk.h`)
 
-Parsers distributed as separate `.so`, `.dylib`, or `.dll` modules use the C ABI in `include/fbmp/plugin.h` (`FBMP_PLUGIN_ABI_VERSION = 1`). Plugins do not link against `libfbmp`; host helper functions (`register_parser`, `parse_time`, `parse_uint64`) are passed in `fbmp_host_api` at load time.
+Parsers distributed as separate `.so` or `.dylib` modules use the C ABI in `include/fbmp/plugin.h` (`FBMP_PLUGIN_ABI_VERSION = 1`). Plugins do not link against `libfbmp`; host helper functions (`register_parser`, `parse_time`, `parse_uint64`) are passed in `fbmp_host_api` at load time.
 
 ### C++ Header-Only SDK (`fbmp/plugin_sdk.h`)
 
@@ -61,5 +61,5 @@ C, C#, or Python callers in the same process can register a `fbmp_parser_vtable`
 ## 4. Loading and Unloading Plugins (`src/plugin/plugin_loader.cc`)
 
 - **Single file**: `Registry::LoadPlugin(path)` / `fbmp_plugin_load(path, &out)` opens the shared library, checks `fbmp_plugin_abi_version` (if exported), invokes `fbmp_plugin_init`, and commits all registered parsers atomically (`RegisterAll`). If any name is empty, already registered, or duplicated, or if `fbmp_plugin_init` returns a non-OK status, nothing is added.
-- **Directory**: `Registry::LoadPluginDir(dir)` / `fbmp_plugin_load_dir(dir, &out)` loads all regular files in sorted name order whose filename starts with `fbmp_` and ends with `.dll` (Windows), `.dylib` or `.so` (macOS), or `.so` (other POSIX). Loading is all-or-nothing: a failure in any plugin unloads every plugin loaded earlier in the same call.
+- **Directory**: `Registry::LoadPluginDir(dir)` / `fbmp_plugin_load_dir(dir, &out)` loads all regular files in sorted name order whose filename starts with `fbmp_` and ends with `.dylib` or `.so` (macOS), or `.so` (Linux). Loading is all-or-nothing: a failure in any plugin unloads every plugin loaded earlier in the same call.
 - **Unloading**: `Registry::UnloadPlugin(info)` / `fbmp_plugin_unload(p)` unregisters the plugin's parser names. The underlying `DynamicLibrary` stays mapped via reference counting (`std::shared_ptr<const void>`) until every active `Session` using its parsers is destroyed.

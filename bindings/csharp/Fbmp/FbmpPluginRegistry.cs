@@ -21,7 +21,7 @@ public static class FbmpPluginRegistry
     }
 
     private static StringComparer PathComparer =>
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
     /// Loads a plugin file, or a folder of <c>fbmp_*</c> plugin files, or shares the copy already

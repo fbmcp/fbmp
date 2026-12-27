@@ -2,7 +2,6 @@
 
 # Optional PCRE2 (BSD) for Filter::Regex, found on the system:
 #   macOS: brew install pcre2     Linux: apt install libpcre2-dev
-#   Windows: vcpkg install pcre2
 # FBMP_WITH_PCRE2=AUTO uses it when found; ON requires it; OFF skips it
 # (Filter::Regex then fails with kUnsupported).
 #
@@ -35,10 +34,6 @@ function(fbmp_use_pcre2 target scope)
   if(FBMP_PCRE2_FOUND)
     target_compile_definitions(${target} ${scope} FBMP_WITH_PCRE2)
     target_include_directories(${target} ${scope} ${FBMP_PCRE2_INCLUDE})
-    if(FBMP_PCRE2_STATIC)
-      # Without it, pcre2.h declares the functions as DLL imports on Windows.
-      target_compile_definitions(${target} ${scope} PCRE2_STATIC)
-    endif()
   endif()
 endfunction()
 

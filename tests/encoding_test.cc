@@ -1,7 +1,7 @@
 // Author: Ioannis Brant-Ioannidis
 
-// UTF-8, UTF-16 and single-byte inputs: detection, conversion to UTF-8, and the same
-// records for every input kind and stream piece size.
+// UTF-8, UTF-16 and single-byte inputs: detection, conversion to UTF-8, and the
+// same records for every input kind and stream piece size.
 
 #include "src/core/encoding.h"
 
@@ -305,14 +305,23 @@ TEST(EncodingTest, SingleBytePagesBecomeUtf8) {
   };
   const Case cases[] = {
       {Encoding::kWindows1253, "\xD0\xE1\xF1\xDF\xF3\xE9 1.234,56 \x80",
-       "\xCE\xA0\xCE\xB1\xCF\x81\xCE\xAF\xCF\x83\xCE\xB9 1.234,56 \xE2\x82\xAC"},
+       "\xCE\xA0\xCE\xB1\xCF\x81\xCE\xAF\xCF\x83\xCE\xB9 1.234,56 "
+       "\xE2\x82\xAC"},
       {Encoding::kIso8859_7, "\xC1\xE8\xDE\xED\xE1",
        "\xCE\x91\xCE\xB8\xCE\xAE\xCE\xBD\xCE\xB1"},
-      {Encoding::kWindows1250, "P\xF8\xED" "bram", "P\xC5\x99\xC3\xAD" "bram"},
+      {Encoding::kWindows1250,
+       "P\xF8\xED"
+       "bram",
+       "P\xC5\x99\xC3\xAD"
+       "bram"},
       {Encoding::kIso8859_15, "\xA4", "\xE2\x82\xAC"},
       {Encoding::kIso8859_1, "caf\xE9", "caf\xC3\xA9"},
       // 0x81 is undefined in Windows-1253.
-      {Encoding::kWindows1253, "a\x81" "b", "a\xEF\xBF\xBD" "b"},
+      {Encoding::kWindows1253,
+       "a\x81"
+       "b",
+       "a\xEF\xBF\xBD"
+       "b"},
   };
   for (const Case& c : cases) {
     const internal::SingleByteDecoder d(c.encoding);
@@ -332,10 +341,13 @@ TEST(EncodingTest, SingleByteInputsGiveTheUtf8Records) {
   csv.parser_name = "csv";
   csv.parser_config = {{"delimiter", ";"}};
   const std::string utf8 =
-      "\xCE\xBF\xCE\xBD\xCE\xBF\xCE\xBC\xCE\xB1;\xCF\x80\xCE\xBF\xCF\x83\xCF\x8C\n"
-      "\xCE\x94\xCE\xB7\xCE\xBC\xCE\xAE\xCF\x84\xCF\x81\xCE\xB7\xCF\x82;1.234,56\n";
+      "\xCE\xBF\xCE\xBD\xCE\xBF\xCE\xBC\xCE\xB1;"
+      "\xCF\x80\xCE\xBF\xCF\x83\xCF\x8C\n"
+      "\xCE\x94\xCE\xB7\xCE\xBC\xCE\xAE\xCF\x84\xCF\x81\xCE\xB7\xCF\x82;1.234,"
+      "56\n";
   const std::string cp1253 =
-      "\xEF\xED\xEF\xEC\xE1;\xF0\xEF\xF3\xFC\n\xC4\xE7\xEC\xDE\xF4\xF1\xE7\xF2;1.234,56\n";
+      "\xEF\xED\xEF\xEC\xE1;\xF0\xEF\xF3\xFC\n\xC4\xE7\xEC\xDE\xF4\xF1\xE7\xF2;"
+      "1.234,56\n";
   const std::string expected = Dump(ParseMemory(ctx, csv, utf8));
   SessionSpec explicit_enc = csv;
   explicit_enc.encoding = Encoding::kWindows1253;
@@ -360,19 +372,20 @@ TEST(EncodingTest, XmlDeclarationNamesTheEncoding) {
                            Encoding::kAuto)
                 .encoding,
             Encoding::kIso8859_15);
-  EXPECT_EQ(
-      DetectEncoding("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", Encoding::kAuto)
-          .encoding,
-      Encoding::kUtf8);
+  EXPECT_EQ(DetectEncoding("<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                           Encoding::kAuto)
+                .encoding,
+            Encoding::kUtf8);
   // An explicit encoding wins over the declaration.
   EXPECT_EQ(DetectEncoding("<?xml version=\"1.0\" encoding=\"windows-1253\"?>",
                            Encoding::kUtf8)
                 .encoding,
             Encoding::kUtf8);
   // Only at the front.
-  EXPECT_EQ(DetectEncoding("x <?xml encoding=\"windows-1253\"?>", Encoding::kAuto)
-                .encoding,
-            Encoding::kUtf8);
+  EXPECT_EQ(
+      DetectEncoding("x <?xml encoding=\"windows-1253\"?>", Encoding::kAuto)
+          .encoding,
+      Encoding::kUtf8);
 }
 
 TEST(EncodingTest, CApiEncodingOption) {

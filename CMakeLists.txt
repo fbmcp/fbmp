@@ -75,17 +75,10 @@ set(FBMP_SOURCES
   src/simd/simd_dispatch.cc
   src/simd/simd_neon.cc
 )
-if(WIN32)
-  list(APPEND FBMP_SOURCES
-    src/platform/dynamic_library_win.cc
-    src/platform/file_win.cc
-    src/platform/virtual_memory_win.cc)
-else()
-  list(APPEND FBMP_SOURCES
-    src/platform/dynamic_library_posix.cc
-    src/platform/file_posix.cc
-    src/platform/virtual_memory_posix.cc)
-endif()
+list(APPEND FBMP_SOURCES
+  src/platform/dynamic_library_posix.cc
+  src/platform/file_posix.cc
+  src/platform/virtual_memory_posix.cc)
 
 # Parsers compiled in from other folders (FBMP_EXTRA_PARSERS). Writes the
 # two lists src/parsers/builtin_list.cc includes.
@@ -101,7 +94,7 @@ target_include_directories(fbmp_objects PRIVATE
   ${FBMP_LIBDEFLATE_DIR}
   ${FBMP_SIMDJSON_DIR})
 target_compile_definitions(fbmp_objects PRIVATE
-  FBMP_BUILDING_LIBRARY SIMDJSON_EXCEPTIONS=0
+  SIMDJSON_EXCEPTIONS=0
   FBMP_BUILD_EPOCH=${FBMP_BUILD_EPOCH})
 fbmp_set_library_flags(fbmp_objects)
 set_source_files_properties(
@@ -131,15 +124,11 @@ endfunction()
 
 fbmp_add_library(fbmp STATIC)
 add_library(fbmp::fbmp ALIAS fbmp)
-if(WIN32)
-  set_target_properties(fbmp PROPERTIES OUTPUT_NAME fbmp_static)
-endif()
 
 if(FBMP_BUILD_SHARED)
   fbmp_add_library(fbmp_shared SHARED)
   fbmp_hide_libdeflate_symbols(fbmp_shared)
   fbmp_hide_pcre2_symbols(fbmp_shared)
-  target_compile_definitions(fbmp_shared INTERFACE FBMP_SHARED)
   set_target_properties(fbmp_shared PROPERTIES
     OUTPUT_NAME fbmp
     VERSION ${PROJECT_VERSION}
@@ -208,6 +197,5 @@ if(FBMP_BUILD_FUZZERS)
   add_subdirectory(fuzz)
 endif()
 
-# Formatting and lint (Google style): fbmp-format, fbmp-format-check, fbmp-lint, and the shared names
-# format, format-check and lint.
+# Lint (Google style): fbmp-lint, and the shared name lint.
 include(cmake/StyleTargets.cmake)

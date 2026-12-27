@@ -3,7 +3,7 @@
 /* The parser plugin ABI: a stable C interface for parsers that are built
  * apart from fbmp.
  *
- * Use it when a parser lives in its own .dll / .dylib / .so next to the
+ * Use it when a parser lives in its own .dylib / .so next to the
  * fbmp library, or is written in another language (C, C#, Python, ...).
  * Only C types and function pointers cross the boundary, so the plugin may
  * use any compiler, C++ standard library or C runtime. A plugin links to
@@ -55,11 +55,7 @@ extern "C" {
 /* Name of the function a plugin file exports. */
 #define FBMP_PLUGIN_INIT_SYMBOL "fbmp_plugin_init"
 
-#if defined(_WIN32)
-#define FBMP_PLUGIN_EXPORT __declspec(dllexport)
-#else
 #define FBMP_PLUGIN_EXPORT __attribute__((visibility("default")))
-#endif
 
 /* Same bits as fbmp::FieldMask. */
 #define FBMP_WANT_TIMESTAMP 1u

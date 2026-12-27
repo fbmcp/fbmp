@@ -10,22 +10,12 @@
 #include <cstdint>
 #include <cstring>
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#include <intrin.h>
-#define FBMP_ALWAYS_INLINE __forceinline
-#define FBMP_ALWAYS_INLINE_LAMBDA
-#define FBMP_NOINLINE __declspec(noinline)
-#define FBMP_LIKELY(x) (x)
-#define FBMP_UNLIKELY(x) (x)
-#define FBMP_RESTRICT __restrict
-#else
 #define FBMP_ALWAYS_INLINE inline __attribute__((always_inline))
 #define FBMP_ALWAYS_INLINE_LAMBDA __attribute__((always_inline))
 #define FBMP_NOINLINE __attribute__((noinline))
 #define FBMP_LIKELY(x) __builtin_expect(!!(x), 1)
 #define FBMP_UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define FBMP_RESTRICT __restrict__
-#endif
 
 #if defined(__aarch64__) || defined(_M_ARM64)
 #define FBMP_ARCH_ARM64 1

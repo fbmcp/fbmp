@@ -44,7 +44,8 @@ Results ParseXml(const std::string& data, ParserConfig config) {
 V Fields(const RecordView& r) {
   V out;
   for (const Attribute& a : r.attributes()) {
-    out.push_back(std::string(r.Text(a.key)) + "=" + std::string(r.Text(a.value)));
+    out.push_back(std::string(r.Text(a.key)) + "=" +
+                  std::string(r.Text(a.value)));
   }
   return out;
 }
@@ -71,16 +72,16 @@ const std::string kReservations = R"(<?xml version="1.0" encoding="UTF-8"?>
 )";
 
 TEST(XmlParserTest, OneRecordPerElementWithFieldsByPath) {
-  Results r = ParseXml(kReservations, {{"record_path", "/Reservations/Reservation"},
-                                  {"time_keys", "Arrival"}});
+  Results r = ParseXml(
+      kReservations,
+      {{"record_path", "/Reservations/Reservation"}, {"time_keys", "Arrival"}});
   ASSERT_EQ(r.size(), 2u);
   RecordView a = r.at(0);
   EXPECT_EQ(Fields(a),
-            (V{"id=R1", "status=booked", "Guest.type=adult",
-               "Guest.Country=GR", "Guest.Name=Ana & Bo",
-               "Nights.Night.date=2024-05-01", "Nights.Night=120.50",
-               "Nights.Night.date=2024-05-02", "Nights.Night=130 <net>",
-               "Total=250.50"}));
+            (V{"id=R1", "status=booked", "Guest.type=adult", "Guest.Country=GR",
+               "Guest.Name=Ana & Bo", "Nights.Night.date=2024-05-01",
+               "Nights.Night=120.50", "Nights.Night.date=2024-05-02",
+               "Nights.Night=130 <net>", "Total=250.50"}));
   EXPECT_EQ(a.timestamp_ns(), int64_t{1714521600} * 1'000'000'000);
   EXPECT_EQ(a.line_number(), 4u);
   EXPECT_TRUE(a.raw().starts_with("<ota:Reservation id=\"R1\""));
@@ -92,15 +93,14 @@ TEST(XmlParserTest, OneRecordPerElementWithFieldsByPath) {
 TEST(XmlParserTest, NestedRepeatsInheritTheirAncestors) {
   // Each night is a record; the reservation's fields, the total after the
   // nights included, and the export's hotel are copied down.
-  Results r = ParseXml(kReservations,
-                  {{"record_path", "/Reservations/Reservation/Nights/Night"},
-                   {"inherit", "/Reservations, /Reservations/Reservation"},
-                   {"time_keys", "date"}});
+  Results r = ParseXml(
+      kReservations, {{"record_path", "/Reservations/Reservation/Nights/Night"},
+                      {"inherit", "/Reservations, /Reservations/Reservation"},
+                      {"time_keys", "date"}});
   ASSERT_EQ(r.size(), 3u);
   EXPECT_EQ(Fields(r.at(0)),
             (V{"Reservations.hotel=H1", "Reservation.id=R1",
-               "Reservation.status=booked",
-               "Reservation.Arrival=2024-05-01",
+               "Reservation.status=booked", "Reservation.Arrival=2024-05-01",
                "Reservation.Guest.type=adult", "Reservation.Guest.Country=GR",
                "Reservation.Guest.Name=Ana & Bo", "Reservation.Total=250.50",
                "Night=120.50"}));
@@ -112,7 +112,8 @@ TEST(XmlParserTest, NestedRepeatsInheritTheirAncestors) {
 
 TEST(XmlParserTest, EntitiesAndCharacterReferences) {
   Results r = ParseXml(
-      "<a><r v=\"&lt;&#65;&#x42;&quot;\">x &gt; y &unknown; &#0; &#xD800;</r></a>",
+      "<a><r v=\"&lt;&#65;&#x42;&quot;\">x &gt; y &unknown; &#0; "
+      "&#xD800;</r></a>",
       {{"record_path", "/a/r"}});
   ASSERT_EQ(r.size(), 1u);
   EXPECT_EQ(r.at(0).attribute("v"), "<AB\"");
@@ -121,7 +122,7 @@ TEST(XmlParserTest, EntitiesAndCharacterReferences) {
 
 TEST(XmlParserTest, EmptyElementsAndSelfClosingRecords) {
   Results r = ParseXml("<a><r id=\"1\"/><r><Note/><Code>7</Code></r></a>",
-                  {{"record_path", "/a/r"}});
+                       {{"record_path", "/a/r"}});
   ASSERT_EQ(r.size(), 2u);
   EXPECT_EQ(Fields(r.at(0)), (V{"id=1"}));
   EXPECT_EQ(Fields(r.at(1)), (V{"Note=", "Code=7"}));
@@ -134,7 +135,8 @@ TEST(XmlParserTest, SingleByteDeclarationIsRead) {
       "<a><r name=\"\xC1\xE8\xDE\xED\xE1\"/></a>";
   Results r = ParseXml(doc, {{"record_path", "/a/r"}});
   ASSERT_EQ(r.size(), 1u);
-  EXPECT_EQ(r.at(0).attribute("name"), "\xCE\x91\xCE\xB8\xCE\xAE\xCE\xBD\xCE\xB1");
+  EXPECT_EQ(r.at(0).attribute("name"),
+            "\xCE\x91\xCE\xB8\xCE\xAE\xCE\xBD\xCE\xB1");
 }
 
 TEST(XmlParserTest, DoctypeIsRefused) {
@@ -153,8 +155,7 @@ TEST(XmlParserTest, MalformedDocumentsKeepTheWholeRecordsBefore) {
   Result<Session> s = Session::Create(Ctx(), spec);
   ASSERT_TRUE(s.ok());
   // The second record is cut off.
-  Results r = s->Parse(Input::Memory(
-      "mem", Bytes("<a><r>1</r><r>2</x></a>")));
+  Results r = s->Parse(Input::Memory("mem", Bytes("<a><r>1</r><r>2</x></a>")));
   ASSERT_EQ(r.size(), 2u);
   EXPECT_EQ(r.at(0).attribute("r"), "1");
   EXPECT_NE(r.at(1).flags() & kRecordMalformed, 0);
@@ -208,8 +209,10 @@ TEST(XmlParserTest, StreamsGiveTheSameRecords) {
     Stream st = s->OpenStream();
     for (size_t at = 0; at < kReservations.size(); at += piece) {
       const size_t n = std::min(piece, kReservations.size() - at);
-      st.Feed(ByteView(reinterpret_cast<const uint8_t*>(kReservations.data() + at), n),
-              at, at + n == kReservations.size());
+      st.Feed(
+          ByteView(reinterpret_cast<const uint8_t*>(kReservations.data() + at),
+                   n),
+          at, at + n == kReservations.size());
     }
     EXPECT_EQ(test::Dump(st.Finish()), expected) << piece;
   }

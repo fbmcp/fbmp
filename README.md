@@ -5,7 +5,7 @@
 ## What It Does
 
 - Parses seven built-in formats: `lines`, `pattern`, `jsonl` (via vendored `simdjson`), `syslog` (RFC 5424 and RFC 3164), `logfmt`, `csv`, and `xml`.
-- Supports custom parsers compiled into the library (`FBMP_EXTRA_PARSERS`), registered in-process, or loaded at runtime as shared-library plugins (`.so`, `.dylib`, `.dll`).
+- Supports custom parsers compiled into the library (`FBMP_EXTRA_PARSERS`), registered in-process, or loaded at runtime as shared-library plugins (`.so`, `.dylib`).
 - Compiles filter trees with logical combinators (`&&`, `||`, `!`), time ranges, text predicates, and optional PCRE2 JIT regular expressions. Uses SIMD literal prefiltering (NEON, AVX2, or scalar fallback) to skip non-matching regions before parsing.
 - Supports up to 63 match tags per session and explain sessions with up to 4,096 per-record filter probes.
 - Transcodes UTF-16LE/BE and 13 single-byte code pages (Windows-1250 through Windows-1258, ISO-8859-1/2/7/15) to UTF-8.
@@ -14,10 +14,10 @@
 ## Prerequisites
 
 - CMake 3.24 or newer
-- C++20 and C11 compiler (Clang, GCC, or MSVC / Visual Studio 17 2022)
-- Optional: PCRE2 (`libpcre2-8`) for `Filter::Regex` (`FBMP_WITH_PCRE2=AUTO` by default; `brew install pcre2` on macOS, `apt install libpcre2-dev` on Debian/Ubuntu, `vcpkg install pcre2` on Windows)
+- C++20 and C11 compiler (Clang or GCC)
+- Optional: PCRE2 (`libpcre2-8`) for `Filter::Regex` (`FBMP_WITH_PCRE2=AUTO` by default; `brew install pcre2` on macOS, `apt install libpcre2-dev` on Debian/Ubuntu)
 - Optional: .NET 8 SDK (or newer) for `bindings/csharp/Fbmp`
-- Optional: `clang-format` and `clang-tidy` for style targets; `llvm-profdata` for Clang PGO; Clang with libFuzzer runtime for fuzz targets
+- Optional: `clang-tidy` for the `lint` target; `llvm-profdata` for Clang PGO; Clang with libFuzzer runtime for fuzz targets
 
 `libdeflate` (decompression and CRC-32) and `simdjson` are vendored under `third_party/`. GoogleTest v1.17.0 is fetched automatically by CMake when `FBMP_BUILD_TESTS=ON`.
 
@@ -41,16 +41,23 @@ ctest --preset release
 
 Other presets defined in `CMakePresets.json`:
 
-- `debug`, `relwithdebinfo` — Debug and Release-with-debug-info builds on Unix
-- `asan`, `tsan` — AddressSanitizer+UBSan and ThreadSanitizer builds on Unix
+- `debug`, `relwithdebinfo` — Debug and Release-with-debug-info builds
+- `asan`, `tsan` — AddressSanitizer+UBSan and ThreadSanitizer builds
 - `fuzz` — libFuzzer + ASan build (`FBMP_BUILD_FUZZERS=ON`)
 - `pgo-gen`, `pgo-use` — Two-stage Profile-Guided Optimization builds
-- `windows-msvc`, `windows-clang-cl` — Windows x64 builds
 
 Build the C# bindings:
 
 ```bash
 dotnet build bindings/csharp/Fbmp/Fbmp.csproj -c Release
+```
+
+## Format and Lint
+
+```bash
+scripts/lint.sh                        # check every source file (needs uv)
+scripts/lint.sh --fix                  # fix what the tools can fix
+git config core.hooksPath .githooks    # once per clone: run the check before every commit
 ```
 
 ## Documentation

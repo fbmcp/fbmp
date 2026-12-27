@@ -23,26 +23,13 @@
 #define FBMP_LINES_SSE2 1
 #endif
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#include <intrin.h>
-#define FBMP_INLINE __forceinline
-#else
 #define FBMP_INLINE inline __attribute__((always_inline))
-#endif
 
 namespace fbmp {
 
 namespace lines_detail {
 
-FBMP_INLINE int Ctz64(uint64_t v) {
-#if defined(_MSC_VER) && !defined(__clang__)
-  unsigned long i;
-  _BitScanForward64(&i, v);
-  return static_cast<int>(i);
-#else
-  return __builtin_ctzll(v);
-#endif
-}
+FBMP_INLINE int Ctz64(uint64_t v) { return __builtin_ctzll(v); }
 
 // Bit i of the result is set when p[i] == c, for i in [0, 64).
 FBMP_INLINE uint64_t EqMask64(const uint8_t* p, uint8_t c) {

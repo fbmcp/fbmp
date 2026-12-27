@@ -36,7 +36,7 @@
 //
 // This C++ contract is for parsers built together with fbmp (in this
 // repository, or in an application that links fbmp with the same compiler).
-// A parser in its own plugin file (.dll / .dylib / .so) uses the C ABI in
+// A parser in its own plugin file (.dylib / .so) uses the C ABI in
 // fbmp/plugin.h instead, most easily through fbmp/plugin_sdk.h, and is
 // loaded with Registry::LoadPlugin().
 
@@ -376,8 +376,8 @@ class FBMP_API Registry {
   // The file stays loaded while any parser made from it lives.
   Result<PluginInfo> LoadPlugin(std::string_view path);
   // Loads every plugin file in a folder, in name order: names that start
-  // with "fbmp_" and end in ".dll" (Windows), ".dylib" or ".so" (macOS) or
-  // ".so" (others). All or nothing, like LoadPlugin().
+  // with "fbmp_" and end in ".dylib" or ".so" (macOS) or ".so" (Linux). All or
+  // nothing, like LoadPlugin().
   Result<std::vector<PluginInfo>> LoadPluginDir(std::string_view dir);
   // Removes the plugin's parser types (see Unregister()).
   Status UnloadPlugin(const PluginInfo& plugin);

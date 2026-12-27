@@ -479,11 +479,7 @@ void BeginInput(const SessionCore& s, LoadedInput* in) {
 int CurrentYear() {
   const std::time_t now = std::time(nullptr);
   std::tm tm{};
-#if defined(_WIN32)
-  gmtime_s(&tm, &now);
-#else
   gmtime_r(&now, &tm);
-#endif
   return tm.tm_year + 1900;
 }
 

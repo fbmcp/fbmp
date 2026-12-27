@@ -56,12 +56,6 @@ target_compile_definitions(fbmp_colon_c PRIVATE
 set_target_properties(fbmp_colon_c PROPERTIES PREFIX ""
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/plugins_c)
-# With MSVC it uses the other C runtime than the tests (/MDd against /MD,
-# or the reverse), to show that no C++ type crosses the plugin boundary.
-if(MSVC)
-  set_target_properties(fbmp_colon_c PROPERTIES MSVC_RUNTIME_LIBRARY
-    "MultiThreaded$<$<NOT:$<CONFIG:Debug>>:Debug>DLL")
-endif()
 add_dependencies(fbmp_tests fbmp_colon_c)
 foreach(name clash future_abi)
   add_library(fbmp_${name} MODULE plugins/${name}_plugin.c)

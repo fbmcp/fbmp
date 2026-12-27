@@ -27,16 +27,9 @@ foreach(target fbmp_libdeflate fbmp_libdeflate_compress)
   set_target_properties(${target} PROPERTIES
     C_VISIBILITY_PRESET hidden
     POSITION_INDEPENDENT_CODE ON)
-  if(MSVC)
-    target_compile_options(${target} PRIVATE /W0
-      /FI${FBMP_LIBDEFLATE_PREFIX}
-      $<$<CONFIG:Release,RelWithDebInfo>:/O2>)
-    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
-  else()
-    target_compile_options(${target} PRIVATE -w
-      -include ${FBMP_LIBDEFLATE_PREFIX}
-      $<$<CONFIG:Release,RelWithDebInfo>:-O2>)
-  endif()
+  target_compile_options(${target} PRIVATE -w
+    -include ${FBMP_LIBDEFLATE_PREFIX}
+    $<$<CONFIG:Release,RelWithDebInfo>:-O2>)
   fbmp_set_ipo(${target})
 endforeach()
 
@@ -45,7 +38,7 @@ function(fbmp_hide_libdeflate_symbols target)
   if(APPLE)
     target_link_options(${target} PRIVATE
       "LINKER:-unexported_symbol,_fbmp_libdeflate_*")
-  elseif(NOT WIN32)
+  else()
     set(script ${PROJECT_BINARY_DIR}/fbmp_exports.map)
     file(WRITE ${script} "{ global: fbmp*; _ZN4fbmp*; local: *; };\n")
     target_link_options(${target} PRIVATE "LINKER:--version-script=${script}")

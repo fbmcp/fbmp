@@ -7,17 +7,13 @@ set_property(CACHE FBMP_SANITIZE PROPERTY STRINGS "" address thread)
 
 # Sanitizers must apply to every target (library, tests, GoogleTest).
 if(FBMP_SANITIZE STREQUAL "address")
-  if(MSVC)
-    add_compile_options(/fsanitize=address)
-  else()
-    # The vptr check needs RTTI in every object, but the library is built
-    # with -fno-rtti, so polymorphic types shared with the (RTTI) client,
-    # such as std::function and shared_ptr control blocks, give false
-    # reports. Every other UBSan check stays on.
-    add_compile_options(-fsanitize=address,undefined -fno-sanitize=vptr
-                        -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
-    add_link_options(-fsanitize=address,undefined -fno-sanitize=vptr)
-  endif()
+  # The vptr check needs RTTI in every object, but the library is built
+  # with -fno-rtti, so polymorphic types shared with the (RTTI) client,
+  # such as std::function and shared_ptr control blocks, give false
+  # reports. Every other UBSan check stays on.
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize=vptr
+                      -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined -fno-sanitize=vptr)
 elseif(FBMP_SANITIZE STREQUAL "thread")
   add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
   add_link_options(-fsanitize=thread)
@@ -61,42 +57,27 @@ function(fbmp_set_library_flags target)
     CXX_VISIBILITY_PRESET hidden
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
-  if(MSVC)
-    target_compile_options(${target} PRIVATE
-      /W4 /permissive- /Zc:__cplusplus /utf-8 /EHs-c- /GR-
-      $<$<CONFIG:Release,RelWithDebInfo>:/O2 /Oi /Ob3>)
-    target_compile_definitions(${target} PRIVATE
-      _HAS_EXCEPTIONS=0 NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-  else()
-    target_compile_options(${target} PRIVATE
-      -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
-      -fno-exceptions -fno-rtti
-      $<$<CONFIG:Release,RelWithDebInfo>:-O3>)
-  endif()
+  target_compile_options(${target} PRIVATE
+    -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
+    -fno-exceptions -fno-rtti
+    $<$<CONFIG:Release,RelWithDebInfo>:-O3>)
   fbmp_set_ipo(${target})
 endfunction()
 
-if(NOT MSVC AND NOT APPLE)
+if(NOT APPLE)
   include(CheckCXXCompilerFlag)
   check_cxx_compiler_flag("-fno-semantic-interposition" FBMP_HAS_NO_SEMANTIC_INTERPOSITION)
 endif()
 
 set(FBMP_OBFUSCATE_FLAGS "")
-if(MSVC)
-  list(APPEND FBMP_OBFUSCATE_FLAGS /Oi /Ob1)
-else()
-  list(APPEND FBMP_OBFUSCATE_FLAGS -O3 -fomit-frame-pointer -ffunction-sections -fdata-sections)
-  if(FBMP_HAS_NO_SEMANTIC_INTERPOSITION)
-    list(APPEND FBMP_OBFUSCATE_FLAGS -fno-semantic-interposition)
-  endif()
+list(APPEND FBMP_OBFUSCATE_FLAGS -O3 -fomit-frame-pointer -ffunction-sections -fdata-sections)
+if(FBMP_HAS_NO_SEMANTIC_INTERPOSITION)
+  list(APPEND FBMP_OBFUSCATE_FLAGS -fno-semantic-interposition)
 endif()
 
 function(fbmp_set_link_flags target)
   fbmp_set_ipo(${target})
-  if(MSVC)
-    target_link_options(${target} PRIVATE
-      $<$<CONFIG:Release>:/DEBUG:NONE /OPT:REF /OPT:ICF>)
-  elseif(APPLE)
+  if(APPLE)
     target_link_options(${target} PRIVATE
       $<$<CONFIG:Release>:-Wl,-x -Wl,-S -Wl,-dead_strip>)
   else()

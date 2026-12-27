@@ -408,7 +408,9 @@ size_t ParseZone(const char* p, const char* end, int* offset_sec) {
 
 namespace {
 
-bool IsAlpha(char c) { return static_cast<unsigned char>((c | 0x20) - 'a') < 26; }
+bool IsAlpha(char c) {
+  return static_cast<unsigned char>((c | 0x20) - 'a') < 26;
+}
 bool IsBlank(char c) { return c == ' ' || c == '\t'; }
 
 // The letters at p, lower-cased into buf (at most 15), advancing p.
@@ -435,8 +437,8 @@ int MatchName(std::string_view w, const std::string_view* names, int count) {
 constexpr std::string_view kMonths[] = {
     "january", "february", "march",     "april",   "may",      "june",
     "july",    "august",   "september", "october", "november", "december"};
-constexpr std::string_view kWeekdays[] = {"monday", "tuesday",  "wednesday",
-                                          "thursday", "friday", "saturday",
+constexpr std::string_view kWeekdays[] = {"monday",   "tuesday", "wednesday",
+                                          "thursday", "friday",  "saturday",
                                           "sunday"};
 
 // Up to `max` digits at p; -1 if fewer than `min` or if more digits follow.
@@ -564,8 +566,8 @@ void CivilFromDays(int64_t z, int* year, int* month, int* day) {
   *day = static_cast<int>(d);
 }
 
-bool ParseTimeOrdered(std::string_view text, TimeFormat format,
-                      DateOrder order, int default_year, ParsedTime* out) {
+bool ParseTimeOrdered(std::string_view text, TimeFormat format, DateOrder order,
+                      int default_year, ParsedTime* out) {
   const char* p = text.data();
   const char* end = p + text.size();
   switch (format) {
