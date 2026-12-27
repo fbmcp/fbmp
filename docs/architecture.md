@@ -1,6 +1,6 @@
 # Internal Architecture
 
-`fbmp` is structured as a layered C++20 library compiled without exceptions or RTTI (`-fno-exceptions -fno-rtti`). All object files are compiled once into an `OBJECT` target (`fbmp_objects`) and linked into both the static library (`fbmp`) and the shared library (`fbmp_shared`, output name `fbmp`, version `4.0.0`, SOVERSION `4`).
+`fbmp` is structured as a layered C++20 library compiled without exceptions or RTTI (`-fno-exceptions -fno-rtti`). All object files are compiled once into an `OBJECT` target (`fbmp_objects`) and linked into both the static library (`fbmp`) and the shared library (`fbmp_shared`, output name `fbmp`, version `4.1.0`, SOVERSION `4`).
 
 ## High-Level Pipeline
 

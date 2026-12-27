@@ -1,6 +1,6 @@
 # fbmp
 
-`fbmp` (v4.0.0) is a C++20 log and structured text parsing library with a C11 ABI and .NET 8 C# bindings. It parses plain files, memory buffers, archive byte ranges, raw deflate-compressed ranges, custom-decoded inputs, and incremental byte streams into columnar record batches.
+`fbmp` (v4.1.0) is a C++20 log and structured text parsing library with a C11 ABI and .NET 8 C# bindings. It parses plain files, memory buffers, archive byte ranges, raw deflate-compressed ranges, custom-decoded inputs, and incremental byte streams into columnar record batches.
 
 ## What It Does
 
