@@ -15,32 +15,38 @@ on:
         description: The release version (X.Y.Z), used in the package names.
         required: true
         type: string
+    secrets:
+      FBMP_LICENSE:
+        required: true
+      INTEGRITY_KEY_ID:
+        required: false
+      INTEGRITY_SIGNING_KEY:
+        required: true
 
 permissions:
   contents: read
-
-env:
-  # Real licenses for the tests that need a usable one (fbmcp-l issues them). No build trusts fbmcp-l's test keys.
-  FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
 
 jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - run: scripts/lint.sh
 
+  security:
+    uses: ./.github/workflows/security.yml
+
   style:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install clang-tidy and PCRE2
         run: sudo apt-get update && sudo apt-get install -y clang-tidy libpcre2-dev
       - run: cmake --preset release
@@ -60,8 +66,10 @@ jobs:
             preset: tsan
           - os: ubuntu-24.04-arm
             preset: release
+    env:
+      FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install PCRE2
         run: sudo apt-get update && sudo apt-get install -y libpcre2-dev
       - run: >-
@@ -77,7 +85,7 @@ jobs:
             -DCMAKE_PREFIX_PATH="$PWD/install" -DCMAKE_BUILD_TYPE=Release
           cmake --build build/plugin
           test -f build/plugin/fbmp_colon.so
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         if: matrix.preset == 'release'
         with:
           dotnet-version: 8.0.x
@@ -95,17 +103,18 @@ jobs:
       matrix:
         target: [parsers, search, explain]
     env:
+      FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
       SECONDS_PER_TARGET: 60
       CC: clang-18
       CXX: clang++-18
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install the libFuzzer runtime
         run: sudo apt-get update && sudo apt-get install -y clang-18 libclang-rt-18-dev
       - run: cmake --preset fuzz
       - run: cmake --build --preset fuzz -j 4
       - name: Restore corpus
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: corpus/${{ matrix.target }}
           key: fuzz-${{ matrix.target }}-${{ github.run_id }}
@@ -119,13 +128,13 @@ jobs:
             corpus/${{ matrix.target }}
       - name: Save corpus
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: corpus/${{ matrix.target }}
           key: fuzz-${{ matrix.target }}-${{ github.run_id }}
       - name: Upload crashes
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: fuzz-crash-${{ matrix.target }}
           path: artifacts/
@@ -148,9 +157,10 @@ jobs:
       run:
         shell: bash
     env:
+      FBMP_LICENSE: ${{ secrets.FBMP_LICENSE }}
       VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       # A static PCRE2, so the packages need no PCRE2 installed.
       - name: Install PCRE2
@@ -191,7 +201,7 @@ jobs:
           node scripts/verify-manifest.mjs --dir "$name" --product fbmp
           mkdir -p dist
           tar -czf "dist/$name.tar.gz" "$name"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: dist-${{ matrix.platform }}
           path: dist/*
